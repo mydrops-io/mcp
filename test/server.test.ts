@@ -53,6 +53,21 @@ describe("the MCP server", () => {
     expect(client.getServerVersion()).toEqual({ name: SERVER_NAME, version: VERSION });
   });
 
+  it("carries each tool's title in its annotations too, as Claude's directory asks", async () => {
+    client = await connect(testContext(fakeFetch().fetch));
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(10);
+    for (const tool of tools) expect(tool.annotations?.title, tool.name).toBe(tool.title);
+  });
+
+  it("names the API that save and upload_file call, as the remote server does", async () => {
+    client = await connect(testContext(fakeFetch().fetch));
+    const { tools } = await client.listTools();
+    const byName = new Map(tools.map((t) => [t.name, t.description ?? ""]));
+    expect(byName.get("save")).toMatch(/Calls the MyDrops API \(https:\/\/mydrops\.io\/docs\/api\)\.$/);
+    expect(byName.get("upload_file")).toContain("the REST API (https://mydrops.io/docs/api) or the MyDrops CLI");
+  });
+
   it("sets the hints from the contract's Hints column", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();

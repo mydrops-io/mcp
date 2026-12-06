@@ -4,6 +4,7 @@
 
 - The package now carries the server. 0.1.0 was published without `dist/`, so `npx -y mydrops-mcp` could not start it; use 0.1.1.
 - The build runs on install (`prepare`) as well as before publishing, and a test fails when the packed tarball lacks `dist/index.js`.
+- Every tool carries its title in `annotations.title` too, and `save` and `upload_file` link the MyDrops API docs, as the hosted server does.
 
 ## 0.1.0 (06/12/2026)
 

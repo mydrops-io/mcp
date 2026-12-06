@@ -57,7 +57,8 @@ export function createServer(ctx: ApiContext): McpServer {
     run: (args: z.infer<z.ZodObject<S>>) => Promise<CallToolResult>,
   ): void {
     handlers.set(name, { schema: z.object(config.inputSchema), run: run as (args: unknown) => Promise<CallToolResult> });
-    server.registerTool(name, config, run as never);
+    // The title goes in the annotations too: Claude's connector directory reads it there.
+    server.registerTool(name, { ...config, annotations: { title: config.title, ...config.annotations } }, run as never);
   }
 
   register(
@@ -139,7 +140,7 @@ export function createServer(ctx: ApiContext): McpServer {
     {
       title: "Save a drop",
       description:
-        "Save a link (url), a note or research text (text), or a file sent with upload_file (upload_id). MyDrops reads and files it; pass category (slug or name), project (id or name, a new name creates it) and tags only when the person named them. Text over 4,000 characters is kept as a Markdown file named after title. The same link twice is one drop (created false). Send an idempotency_key. Returns the drop card and how it was filed.",
+        "Save a link (url), a note or research text (text), or a file sent with upload_file (upload_id). MyDrops reads and files it; pass category (slug or name), project (id or name, a new name creates it) and tags only when the person named them. Text over 4,000 characters is kept as a Markdown file named after title. The same link twice is one drop (created false). Send an idempotency_key. Returns the drop card and how it was filed. Calls the MyDrops API (https://mydrops.io/docs/api).",
       inputSchema: {
         url: z.string().min(1).optional().describe("A link to save. MyDrops reads the page and fills in what you leave out."),
         text: z.string().min(1).max(1_000_000).optional().describe("A note, or research text up to 1 MB (over 4,000 characters it is saved as a Markdown file)."),
@@ -162,7 +163,7 @@ export function createServer(ctx: ApiContext): McpServer {
     {
       title: "Upload a file",
       description:
-        "Start a file upload of up to 64 MB: give name, size (bytes), sha256 (hex) and mime. PUT the bytes to the returned url with the returned headers, then call save with the upload_id (and title, project, …). If the same bytes are already in the library, it answers duplicate with that drop instead. Larger files go through the REST API or the MyDrops CLI.",
+        "Start a file upload of up to 64 MB: give name, size (bytes), sha256 (hex) and mime. PUT the bytes to the returned url with the returned headers, then call save with the upload_id (and title, project, …). If the same bytes are already in the library, it answers duplicate with that drop instead. Larger files go through the REST API (https://mydrops.io/docs/api) or the MyDrops CLI.",
       inputSchema: {
         name: z.string().min(1).describe("The file name, with its extension."),
         size: z.number().int().positive().describe("Size in bytes."),
