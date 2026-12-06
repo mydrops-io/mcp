@@ -1,0 +1,125 @@
+name: Release
+
+# Pushing a tag vX.Y.Z publishes that version to npm through trusted publishing (OIDC, no
+# stored token) with provenance, then to the MCP Registry through GitHub's OIDC sign-in, and
+# creates the GitHub release from its CHANGELOG.md entry. A version already on npm (the first
+# release is published by hand) is not published again, and the Registry is checked on its own,
+# so re-running the workflow publishes whatever one of them still lacks.
+# Before tagging, run `npm run release:check -- --gate <path>`: it runs the leak gate, which
+# only the maintainer's machine has. See RELEASING.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Update npm
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Check the release
+        run: node tools/release.ts --ci --tag "$GITHUB_REF_NAME" --notes release-notes.md
+
+      - name: Check whether npm has this version
+        id: published
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if npm view "mydrops-mcp@${version}" version > /dev/null 2>&1; then
+            echo "mydrops-mcp@${version} is already on npm, so npm publish is skipped."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish to npm
+        if: steps.published.outputs.exists != 'true'
+        run: npm publish --provenance --access public
+
+      # GitHub's OIDC sign-in can publish only names under
+      # io.github.<this repository's owner>/, so a name outside it is skipped here and
+      # published by hand with `mcp-publisher login github`.
+      - name: Check the MCP Registry
+        id: registry
+        run: |
+          NAME=$(node -p "require('./server.json').name")
+          VERSION=$(node -p "require('./server.json').version")
+          case "$NAME" in
+            "io.github.${{ github.repository_owner }}/"*) ;;
+            *)
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              echo "Registry name $NAME is outside io.github.${{ github.repository_owner }}/, which this workflow can publish; publish it by hand." >> "$GITHUB_STEP_SUMMARY"
+              exit 0 ;;
+          esac
+          ENCODED=$(node -p "encodeURIComponent(process.argv[1])" "$NAME")
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.modelcontextprotocol.io/v0/servers/$ENCODED/versions/$VERSION")
+          case "$CODE" in
+            200) echo "publish=false" >> "$GITHUB_OUTPUT"; echo "$NAME@$VERSION is already in the MCP Registry." ;;
+            404) echo "publish=true" >> "$GITHUB_OUTPUT"; echo "$NAME@$VERSION is not in the MCP Registry yet; publishing." ;;
+            *)
+              echo "The MCP Registry answered $CODE for $NAME@$VERSION; stopping instead of guessing." >&2
+              exit 1 ;;
+          esac
+
+      # The Registry checks that the npm package exists and that its mcpName matches
+      # server.json's name, so wait until npm serves this version.
+      - name: Wait for npm to serve this version
+        if: steps.registry.outputs.publish == 'true'
+        run: |
+          VERSION=$(node -p "require('./server.json').version")
+          for i in $(seq 1 30); do
+            if npm view "mydrops-mcp@$VERSION" version >/dev/null 2>&1; then
+              echo "npm serves mydrops-mcp@$VERSION."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "npm did not serve mydrops-mcp@$VERSION within 5 minutes; re-run this workflow to publish the Registry entry." >&2
+          exit 1
+
+      - name: Install mcp-publisher
+        if: steps.registry.outputs.publish == 'true'
+        run: |
+          curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+
+      - name: Authenticate to MCP Registry
+        if: steps.registry.outputs.publish == 'true'
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish to MCP Registry
+        if: steps.registry.outputs.publish == 'true'
+        run: ./mcp-publisher publish
+
+      - name: Create the GitHub release
+        run: gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,54 @@
+{
+  "name": "mydrops-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for MyDrops: search, read and save the links, posts and files you keep in MyDrops from any MCP client.",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "mydrops-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run build",
+    "release:check": "node tools/release.ts"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mydrops",
+    "bookmarks",
+    "read-later",
+    "second-brain",
+    "ai-agents"
+  ],
+  "homepage": "https://mydrops.io",
+  "bugs": {
+    "url": "https://github.com/mydrops-io/mcp/issues",
+    "email": "mydrops@ridio.io"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mydrops-io/mcp.git"
+  },
+  "mcpName": "io.github.mydrops-io/mydrops",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

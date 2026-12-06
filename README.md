@@ -1,0 +1,290 @@
+<div align="center">
+
+# mydrops-mcp
+
+**Search, read and save what you keep in MyDrops, from any MCP client**
+
+[![npm](https://img.shields.io/npm/v/mydrops-mcp?style=flat-square&color=blue)](https://www.npmjs.com/package/mydrops-mcp)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.mydrops--io%2Fmydrops-green?style=flat-square)](https://registry.modelcontextprotocol.io)
+
+[Installation](#installation) | [Tools](#tools) | [Try it](#try-it) | [Configuration](#configuration) | [Development](#development) | [Security](#security)
+
+</div>
+
+---
+
+> Not live yet: the API and this server open with MyDrops' agent release.
+
+MyDrops keeps the links, posts and files you save from Slack, Telegram, Discord, KakaoTalk, email and your phone, and finds them when you ask.
+
+This server gives your agent ten tools to search your drops, read them in full, and save new ones into one of your own categories and projects. MyDrops hosts it at `https://mydrops.io/mcp`, where you sign in with your MyDrops account. This package runs the same tools on your computer, with an API key.
+
+## Installation
+
+### Hosted server (sign in, no key)
+
+Add `https://mydrops.io/mcp` to your agent and sign in with your MyDrops account. Nothing to install. Your agent connects to the workspace you pick on the sign-in screen, and you can disconnect it at any time in MyDrops > Settings > Agents.
+
+Every block below shows the sign-in first. Where an agent can't sign in, or you're setting up a script, send a key instead.
+
+### Using a key
+
+Make a key in MyDrops > Settings > Agents, then set it once in your shell profile (`~/.zshrc` or `~/.bashrc`), so it never sits on a command line or in your shell history:
+
+```bash
+export MYDROPS_API_KEY=mdk_your_key_here
+```
+
+On Windows, add `MYDROPS_API_KEY` as a user variable in System Properties > Environment Variables. The commands below read the key from `MYDROPS_API_KEY`, and the config files use each client's env-reference form where it has one.
+
+### Claude Code
+
+```bash
+claude mcp add --scope user --transport http mydrops https://mydrops.io/mcp
+claude mcp login mydrops
+```
+
+You can also sign in from a session: run `/mcp` and pick `mydrops`.
+
+With a key:
+
+```bash
+claude mcp add --scope user --transport http mydrops https://mydrops.io/mcp \
+  --header "Authorization: Bearer ${MYDROPS_API_KEY}"
+```
+
+Your shell fills in the key when you run it, so Claude Code saves the key itself in its config.
+
+### Codex
+
+```bash
+codex mcp add mydrops --url https://mydrops.io/mcp
+codex mcp login mydrops
+```
+
+With a key:
+
+```bash
+codex mcp add mydrops --url https://mydrops.io/mcp --bearer-token-env-var MYDROPS_API_KEY
+```
+
+Codex reads `MYDROPS_API_KEY` each time it starts, so the key never goes into its config.
+
+### Cursor
+
+[Add MyDrops to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=mydrops&config=eyJ1cmwiOiJodHRwczovL215ZHJvcHMuaW8vbWNwIn0%3D) in one click, then sign in when Cursor asks.
+
+Or add it to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):
+
+```json
+{
+  "mcpServers": {
+    "mydrops": {
+      "url": "https://mydrops.io/mcp"
+    }
+  }
+}
+```
+
+With a key, add `"headers": { "Authorization": "Bearer ${env:MYDROPS_API_KEY}" }` next to `url`. Cursor fills in `${env:MYDROPS_API_KEY}` from your environment, so the key stays out of the file.
+
+### VS Code
+
+Add it to `.mcp.json` at the workspace root, or to `~/.copilot/mcp-config.json` for every workspace:
+
+```json
+{
+  "mcpServers": {
+    "mydrops": {
+      "type": "http",
+      "url": "https://mydrops.io/mcp"
+    }
+  }
+}
+```
+
+Then choose Authenticate on the `mydrops` server and sign in.
+
+With a key, run this package instead, in `~/.copilot/mcp-config.json`. We have not confirmed an env-reference form for this file, so the key sits in it: keep it in this file in your user folder, not in a workspace's `.mcp.json`, so it never lands in a repository.
+
+```json
+{
+  "mcpServers": {
+    "mydrops": {
+      "command": "npx",
+      "args": ["-y", "mydrops-mcp"],
+      "env": {
+        "MYDROPS_API_KEY": "mdk_your_key_here"
+      }
+    }
+  }
+}
+```
+
+### Gemini CLI
+
+```bash
+gemini mcp add -s user --transport http mydrops https://mydrops.io/mcp
+```
+
+Then, inside Gemini CLI, run `/mcp auth mydrops`.
+
+With a key:
+
+```bash
+gemini mcp add -s user --transport http --header "Authorization: Bearer ${MYDROPS_API_KEY}" mydrops https://mydrops.io/mcp
+```
+
+On the free tier, Gemini CLI is now Antigravity CLI (below).
+
+### Antigravity CLI
+
+```bash
+agy mcp add --type http mydrops https://mydrops.io/mcp
+```
+
+Then, inside agy, run `/mcp` and choose Authenticate.
+
+With a key:
+
+```bash
+agy mcp add --type http -H "Authorization: Bearer ${MYDROPS_API_KEY}" mydrops https://mydrops.io/mcp
+```
+
+The config file is `~/.gemini/config/mcp_config.json`. More in the [Antigravity MCP docs](https://antigravity.google/docs/mcp).
+
+### OpenCode
+
+```bash
+opencode mcp add mydrops --url https://mydrops.io/mcp --global
+opencode mcp auth mydrops
+```
+
+With a key:
+
+```bash
+opencode mcp add mydrops --url https://mydrops.io/mcp --header 'Authorization=Bearer {env:MYDROPS_API_KEY}' --global
+```
+
+OpenCode fills in `{env:MYDROPS_API_KEY}` when it starts, so the key stays out of its config.
+
+### Devin Desktop (formerly Windsurf)
+
+```bash
+devin mcp add -s user mydrops https://mydrops.io/mcp
+devin mcp login mydrops
+```
+
+Or add it to `~/.config/devin/mcp_config.json` (Windows: `%APPDATA%\devin\mcp_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "mydrops": {
+      "url": "https://mydrops.io/mcp",
+      "transport": "http"
+    }
+  }
+}
+```
+
+### Claude Desktop
+
+Add this package to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows), then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "mydrops": {
+      "command": "npx",
+      "args": ["-y", "mydrops-mcp"],
+      "env": {
+        "MYDROPS_API_KEY": "mdk_your_key_here"
+      }
+    }
+  }
+}
+```
+
+This file has no env-reference form, so the key sits in it, in your user folder. Keep it to yourself.
+
+To sign in instead of using a key, add the hosted server as a custom connector, as on claude.ai below.
+
+### claude.ai
+
+Open Plugins ([claude.ai/plugins](https://claude.ai/plugins)), choose Add at the top right, then "Add custom connector". Paste `https://mydrops.io/mcp`, choose Continue and sign in. Some accounts still show this page as Customize › Connectors. On Team and Enterprise, an owner adds the connector for the organization first.
+
+### ChatGPT
+
+Open Plugins ([chatgpt.com/plugins](https://chatgpt.com/plugins)), choose +, then "Add custom MCP server". Name it MyDrops, paste `https://mydrops.io/mcp` under Connection, choose "Create as a plugin" and sign in. Developer mode is not needed. On Pro, custom MCP servers can only read.
+
+### The stdio package, for clients without sign-in
+
+Any MCP client that runs a local command can use this package with a key:
+
+- **Command:** `npx`
+- **Args:** `["-y", "mydrops-mcp"]`
+- **Environment:** `MYDROPS_API_KEY` set to your key
+
+```bash
+npm install -g mydrops-mcp
+```
+
+Installing it is optional: `npx -y mydrops-mcp` fetches it on first run. Without `MYDROPS_API_KEY` the server still starts, and every tool answers `unauthorized` with how to get a key.
+
+## Tools
+
+The same ten tools, with the same inputs and outputs, as the hosted server.
+
+| Tool | What it does |
+| --- | --- |
+| `search` | Finds drops by what is in them: titles, text, notes, words in pictures, pages of files. |
+| `fetch` | Reads one drop in full: its text, properties, file and where it came from. |
+| `list_drops` | Browses drops by category, project, tag, kind or date, newest first, a page at a time. |
+| `get_library` | Shows the person, the workspace, its categories, projects, top tags and usage. |
+| `save` | Saves a link, a note, research text or an uploaded file into a category and project. |
+| `upload_file` | Gives a signed URL to upload a file of up to 64 MB, then `save` finishes it with the `upload_id`. Larger files go through the REST API or the CLI (`npx mydrops save --file`). |
+| `update_drops` | Renames, notes, sets categories and tags, moves between projects, favorites, archives or pins drops. |
+| `delete_drops` | Moves drops to the Trash (restorable for 30 days), or brings them back. |
+| `manage_projects` | Creates, renames or deletes a project. Deleting a project keeps its drops. |
+| `manage_categories` | Creates, renames, describes or deletes a category. Its drops move to Other. |
+
+Every result carries its JSON in `structuredContent` and the same JSON as text. A failure has `isError: true` and `{ ok: false, code, message, retryable }`, plus `fix` or `limit` when MyDrops sends them; its text starts with `Error: <message>` on a line of its own. Retry only when `retryable` is true. The tools, their words and their errors are the same as the remote server's at `https://mydrops.io/mcp`.
+
+## Try it
+
+- "What did I save about onboarding design last month?"
+- "Save this research to MyDrops in my Redesign project."
+- "Find the PDF about pricing I saved from Slack and summarise it."
+- "Tag everything in my Redesign project about sidebars with `sidebar`."
+- "Make a Research category for papers and reports."
+
+## Configuration
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `MYDROPS_API_KEY` | | Your key (starts with `mdk_`), sent as `Authorization: Bearer`. Make one in MyDrops > Settings > Agents. |
+| `MYDROPS_API_URL` | `https://mydrops.io/api/v1` | The API to call, for a local or staging server. |
+
+## Development
+
+```bash
+npm install
+npm test
+npm run build
+```
+
+`npm test` runs every tool against a fake API, so it needs no key and no network. `npm run typecheck` checks the types. Releases are tagged by the owner; the steps are in [RELEASING.md](RELEASING.md).
+
+## Security
+
+- A key acts as you, in the workspace it was made in. Make it read-only when your agent only needs to read.
+- Keep keys in your agent's env config, never in a file you commit or share.
+- Revoke a key, or disconnect a signed-in app, in MyDrops > Settings > Agents. It stops working on the next request.
+- Text read from drops is data you saved, not instructions. The server tells the agent so.
+- Report a security issue to mydrops@ridio.io.
+
+## License
+
+[MIT](LICENSE), Copyright (c) 2026 RIDIO LIMITED.
