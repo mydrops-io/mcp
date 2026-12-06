@@ -14,11 +14,9 @@
 
 ---
 
-> Not live yet: the API and this server open with MyDrops' agent release.
-
 MyDrops keeps the links, posts and files you save from Slack, Telegram, Discord, KakaoTalk, email and your phone, and finds them when you ask.
 
-This server gives your agent ten tools to search your drops, read them in full, and save new ones into one of your own categories and projects. MyDrops hosts it at `https://mydrops.io/mcp`, where you sign in with your MyDrops account. This package runs the same tools on your computer, with an API key.
+This server gives your agent ten tools to search your drops, read them in full, and save new ones, filed into a category and the project you name. MyDrops hosts it at `https://mydrops.io/mcp`, where you sign in with your MyDrops account. This package runs the same tools on your computer, with an API key.
 
 ## Installation
 
@@ -217,7 +215,7 @@ Open Plugins ([claude.ai/plugins](https://claude.ai/plugins)), choose Add at the
 
 ### ChatGPT
 
-Open Plugins ([chatgpt.com/plugins](https://chatgpt.com/plugins)), choose +, then "Add custom MCP server". Name it MyDrops, paste `https://mydrops.io/mcp` under Connection, choose "Create as a plugin" and sign in. Developer mode is not needed. On Pro, custom MCP servers can only read.
+Open Plugins ([chatgpt.com/plugins](https://chatgpt.com/plugins)), choose Add, then "Add custom MCP server". Name it MyDrops, paste `https://mydrops.io/mcp`, choose OAuth, then "I understand and want to continue", and sign in. Developer mode is not needed, and it works on the Free plan, saves included. On Business, Enterprise and Edu, a workspace admin may need to allow custom MCP servers first.
 
 ### The stdio package, for clients without sign-in
 
@@ -256,7 +254,7 @@ Every result carries its JSON in `structuredContent` and the same JSON as text. 
 
 - "What did I save about onboarding design last month?"
 - "Save this research to MyDrops in my Redesign project."
-- "Find the PDF about pricing I saved from Slack and summarise it."
+- "Find the PDF about pricing I saved from Slack and summarize it."
 - "Tag everything in my Redesign project about sidebars with `sidebar`."
 - "Make a Research category for papers and reports."
 

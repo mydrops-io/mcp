@@ -120,10 +120,13 @@ describe("README", () => {
 
   it("uses the agreed wording", () => {
     expect(readme).toContain("**Search, read and save what you keep in MyDrops, from any MCP client**");
-    expect(readme).toContain("Not live yet: the API and this server open with MyDrops' agent release.");
+    // Agent access is live (06/12/2026).
+    expect(readme).not.toContain("Not live yet");
     expect(readme).toContain("MyDrops keeps the links, posts and files you save from Slack, Telegram, Discord, KakaoTalk, email and your phone, and finds them when you ask.");
-    expect(readme).toContain("On Pro, custom MCP servers can only read.");
-    expect(readme).toContain("one of your own categories and projects");
+    // A live check saved and read a drop through ChatGPT on a Free plan.
+    expect(readme).toContain("it works on the Free plan, saves included");
+    expect(readme).not.toContain("can only read");
+    expect(readme).toContain("filed into a category and the project you name");
     expect(readme).not.toMatch(/the right category and project|any AI agent|licence/i);
     expect(readme).toMatch(/^## License$/m);
   });
