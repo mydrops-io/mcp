@@ -32,9 +32,9 @@ A release goes to two places: npm (`mydrops-mcp`) and the MCP Registry (`io.gith
 The workflow cannot publish to npm yet, so the owner publishes by hand from the clone of step 2, before step 3:
 
 ```bash
-npm publish --access public --ignore-scripts --auth-type=web
+npm publish --access public --auth-type=web
 ```
 
-npm opens a browser page to approve with the owner's passkey. `--ignore-scripts` skips `prepublishOnly`, which `release:check` has already run. The tag of step 3 then skips npm (the version is there) and still publishes to the MCP Registry.
+npm opens a browser page to approve with the owner's passkey. It builds first (`prepublishOnly`), so `dist/` is always in the package. Never add `--ignore-scripts`: 0.1.0 went out that way with no `dist/`. To see what it will publish, run `npm pack --dry-run` first: `dist/index.js` must be in the list. The tag of step 3 then skips npm (the version is there) and still publishes to the MCP Registry.
 
 To set up trusted publishing, once: on npmjs.com open the `mydrops-mcp` package, Settings, Trusted publishing, and add GitHub Actions with organization `mydrops-io`, repository `mcp`, workflow `release.yml`. From then on, skip the manual publish.

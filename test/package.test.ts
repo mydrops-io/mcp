@@ -1,6 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SERVER_NAME, USER_AGENT, VERSION } from "../src/version.js";
+import { packedFiles, packProblems } from "../tools/release-lib.ts";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const pkg = JSON.parse(read("package.json")) as {
@@ -161,6 +164,26 @@ describe("release workflow", () => {
   });
 });
 
+describe("the package that npm gets", () => {
+  // 0.1.0 went to npm with no dist/ (published with --ignore-scripts, so the build never ran).
+  it("builds on install as well as before publishing, so a publish with --ignore-scripts still carries dist", () => {
+    expect(pkg.scripts.prepare).toBe("npm run build");
+    expect(pkg.scripts.prepublishOnly).toBe("npm run build");
+  });
+
+  it("packs dist/index.js and the files it needs, and nothing else", () => {
+    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+    const json = execFileSync(npm, ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    });
+    const files = packedFiles(json);
+    expect(packProblems(files)).toEqual([]);
+    expect(files).toContain("dist/index.js");
+  });
+});
+
 describe("RELEASING.md", () => {
   const releasing = read("RELEASING.md");
 
@@ -171,7 +194,8 @@ describe("RELEASING.md", () => {
   });
 
   it("says how the owner publishes until trusted publishing is set up, and how to set it up", () => {
-    expect(releasing).toContain("npm publish --access public --ignore-scripts --auth-type=web");
+    expect(releasing).toContain("npm publish --access public --auth-type=web");
+    expect(releasing).not.toMatch(/npm publish[^\n]*--ignore-scripts/);
     expect(releasing).toMatch(/repository `mcp`, workflow `release\.yml`/);
     expect(releasing).toMatch(/tag -a v\d/);
   });
