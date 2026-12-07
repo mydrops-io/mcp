@@ -122,6 +122,8 @@ describe("README", () => {
     expect(readme).toContain("**Search, read and save what you keep in MyDrops, from any MCP client**");
     // Agent access is live (06/12/2026).
     expect(readme).not.toContain("Not live yet");
+    expect(readme).toContain("## What you can ask");
+    expect(readme).not.toMatch(/docs\/images\//);
     expect(readme).toContain("MyDrops keeps the links, posts and files you save from Slack, Telegram, Discord, KakaoTalk, email and your phone, and finds them when you ask.");
     // A live check saved and read a drop through ChatGPT on a Free plan.
     expect(readme).toContain("it works on the Free plan, saves included");
@@ -135,8 +137,8 @@ describe("README", () => {
     expect(readme).not.toMatch(/grok/i);
   });
 
-  it("lists all ten tools", () => {
-    for (const tool of ["search", "fetch", "list_drops", "get_library", "save", "upload_file", "update_drops", "delete_drops", "manage_projects", "manage_categories"]) {
+  it("lists all thirteen tools", () => {
+    for (const tool of ["search", "fetch", "list_drops", "list_views", "get_library", "save", "upload_file", "update_drops", "delete_drops", "manage_projects", "manage_categories", "list_colors", "create_color"]) {
       expect(readme, tool).toMatch(new RegExp(`^\\| \`${tool}\` \\|`, "m"));
     }
   });

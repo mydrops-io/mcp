@@ -88,9 +88,18 @@ describe("search", () => {
     expect(textJson(result)).toEqual(body);
   });
 
-  it("sends only the query when no filter is given", async () => {
+  it("takes a full ISO 8601 time as well as a date, as the hosted server does", async () => {
+    const { calls } = await run(
+      "search",
+      { query: "q", saved_after: "2026-11-01T09:00Z", saved_before: "2026-11-30T18:30:00.5+09:00" },
+      { body: { results: [], mode: "keyword" } },
+    );
+    expect(calls[0]!.query).toMatchObject({ saved_after: "2026-11-01T09:00Z", saved_before: "2026-11-30T18:30:00.5+09:00" });
+  });
+
+  it("sends the query and the default limit when no filter is given", async () => {
     const { calls } = await run("search", { query: "sidebar" }, { body: { results: [], mode: "keyword" } });
-    expect(calls[0]!.query).toEqual({ q: "sidebar" });
+    expect(calls[0]!.query).toEqual({ q: "sidebar", limit: "10" });
   });
 
   it("refuses an empty query before calling MyDrops", async () => {
@@ -251,6 +260,46 @@ describe("save", () => {
     expect((result.structuredContent as { fix: string }).fix).toMatch(/url, text or upload_id/);
   });
 
+  it("sends items in the body, each with its own idempotency key, and hands back results", async () => {
+    const body = {
+      results: [
+        { index: 0, ok: true, drop: card("d1"), created: true, filed: { category: "design", project: null, tags: [], by: "mydrops" } },
+        { index: 1, ok: false, error: { code: "not_found", message: "No such upload.", retryable: false } },
+      ],
+      saved: 1,
+      failed: 1,
+    };
+    const items = [
+      { url: "https://example.com/1", idempotency_key: "item-2026-12-06-1" },
+      { upload_id: "up-gone", title: "Deck", idempotency_key: "item-2026-12-06-2" },
+    ];
+    const { result, calls } = await run("save", { items }, { status: 200, body });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.method).toBe("POST");
+    expect(calls[0]!.path).toBe("/drops");
+    // Each item keeps its own key in the body; the request has a key of its own.
+    expect(calls[0]!.body).toEqual({ items });
+    expectWriteHeaders(calls[0]!.headers, "key-0001");
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toEqual(body);
+  });
+
+  it("leaves items beside other fields for MyDrops to refuse, with its fix", async () => {
+    const error = { code: "invalid_request", message: "A field is missing or wrong.", retryable: false, fix: "url: with items, send url on each item, not beside items" };
+    const { result, calls } = await run("save", { url: "https://example.com", items: [{ text: "a" }] }, { status: 400, body: { error } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body).toEqual({ url: "https://example.com", items: [{ text: "a" }] });
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request" });
+  });
+
+  it("refuses more than 20 items before calling MyDrops", async () => {
+    const items = Array.from({ length: 21 }, (_, i) => ({ text: `note ${i}` }));
+    const { result, calls } = await run("save", { items });
+    expect(result.isError).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+
   it("refuses more than 20 tags", async () => {
     const tags = Array.from({ length: 21 }, (_, i) => `t${i}`);
     const { result, calls } = await run("save", { url: "https://example.com", tags });
@@ -351,7 +400,7 @@ describe("delete_drops", () => {
     expect(calls[0]!.method).toBe("POST");
     expect(calls[0]!.path).toBe("/drops/bulk-delete");
     expect(calls[0]!.query).toEqual({});
-    expect(calls[0]!.body).toEqual({ ids: ["d1", "d2"] });
+    expect(calls[0]!.body).toEqual({ ids: ["d1", "d2"], restore: false });
     expectWriteHeaders(calls[0]!.headers, "key-0001");
     expect(result.structuredContent).toEqual({ trashed: ["d1", "d2"] });
   });
@@ -460,5 +509,74 @@ describe("manage_categories", () => {
       expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request" });
       await client?.close();
     }
+  });
+});
+
+// Row colours (hosted server 1.1.0): two tools, a filter on search and list_drops, and a field on
+// update_drops. Names resolve on MyDrops; a list goes as one comma-separated value.
+describe("colors", () => {
+  const red = { id: "red", name: "Red", hex: null, preset: true, count: 2 };
+  const client = { id: "6f1c", name: "Client work", hex: "#3366ff", preset: false, count: 0 };
+
+  it("list_colors calls GET /colors and answers colors", async () => {
+    const { result, calls } = await run("list_colors", {}, { body: { data: [red, client], has_more: false, next_cursor: null } });
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.path).toBe("/colors");
+    expectReadHeaders(calls[0]!.headers);
+    expect(result.structuredContent).toEqual({ colors: [red, client] });
+  });
+
+  it("create_color calls POST /colors with name and hex, and answers the color", async () => {
+    const { result, calls } = await run("create_color", { name: "Client work", hex: "#3366FF" }, { status: 201, body: { color: client } });
+    expect(calls[0]!.method).toBe("POST");
+    expect(calls[0]!.path).toBe("/colors");
+    expect(calls[0]!.body).toEqual({ name: "Client work", hex: "#3366FF" });
+    expectWriteHeaders(calls[0]!.headers, "key-0001");
+    expect(result.structuredContent).toEqual({ color: client });
+  });
+
+  it("create_color refuses a hex that is not #rrggbb before calling MyDrops", async () => {
+    const { result, calls } = await run("create_color", { name: "Teal-ish", hex: "teal" });
+    expect(calls).toHaveLength(0);
+    expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request" });
+  });
+
+  it("search and list_drops send color, a list as one comma-separated value", async () => {
+    const one = await run("search", { query: "pricing", color: "red" }, { body: { results: [], mode: "keyword" } });
+    expect(one.calls[0]!.query).toEqual({ q: "pricing", color: "red", limit: "10" });
+    await client_close();
+    const many = await run("list_drops", { color: ["red", "Client work"] }, { body: { data: [], has_more: false, next_cursor: null } });
+    expect(many.calls[0]!.query).toEqual({ color: "red,Client work", limit: "20", sort: "saved_desc" });
+  });
+
+  it("update_drops sends color, and null takes it off", async () => {
+    const set = await run("update_drops", { ids: ["d1"], color: "red" }, { body: { drops: [card("d1", { color: "red" })] } });
+    expect(set.calls[0]!.body).toEqual({ ids: ["d1"], patch: { color: "red" } });
+    await client_close();
+    const off = await run("update_drops", { ids: ["d1"], color: null }, { body: { drops: [card("d1", { color: null })] } });
+    expect(off.calls[0]!.body).toEqual({ ids: ["d1"], patch: { color: null } });
+  });
+});
+
+async function client_close() {
+  await client?.close();
+  client = undefined;
+}
+
+// Saved views: read-only, each with the list_drops arguments that show its drops.
+describe("list_views", () => {
+  it("calls GET /views and answers views", async () => {
+    const view = { id: "v1", name: "To read", place: "all", filters: [], sort: "saved_desc", layout: "list", list_drops: { tag: "later" }, exact: true };
+    const { result, calls } = await run("list_views", {}, { body: { data: [view], has_more: false, next_cursor: null } });
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.path).toBe("/views");
+    expectReadHeaders(calls[0]!.headers);
+    expect(result.structuredContent).toEqual({ views: [view] });
+  });
+
+  it("is named in the instructions, with its list_drops arguments", async () => {
+    const fake = fakeFetch();
+    client = await connect(testContext(fake.fetch));
+    expect(client.getInstructions() ?? "").toMatch(/list_views gives the person.s saved views, each with its list_drops arguments/);
   });
 });

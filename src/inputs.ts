@@ -1,0 +1,225 @@
+import { z } from "zod";
+import { SAVE_BATCH_MAX } from "./tools.js";
+
+/**
+ * The thirteen tools' inputs, as the hosted server at https://mydrops.io/mcp declares them:
+ * the same fields, bounds, defaults and descriptions, and strict objects (an unknown key is
+ * an invalid_request). test/hosted-parity.test.ts compares this package's tools/list with a
+ * snapshot of the hosted server's, field by field, so the two cannot drift apart.
+ */
+
+/** A date, or a full ISO 8601 time with its offset. The message reads on from the field's name. */
+const dayInput = z.union([z.iso.date(), z.iso.datetime({ offset: true })], {
+  error: "must be a date as YYYY-MM-DD, like 2026-11-01, or a full ISO 8601 time, like 2026-11-01T09:00:00Z",
+});
+const day = "YYYY-MM-DD (UTC), or a full ISO 8601 time";
+const kind = z.enum(["link", "image", "file", "note"]);
+const ref = z.string().trim().min(1).max(100);
+const tag = z.string().trim().min(1).max(100);
+const colorName = z.string().trim().min(1).max(64);
+const colorFilter = z.union([z.string().trim().min(1).max(400), z.array(colorName).min(1).max(10)], {
+  error: "must be a color name, several comma-separated, or a list of 1 to 10 names",
+});
+const colorFilterText =
+  "Row colors, any of them: a preset (red, orange, yellow, green, teal, blue, purple, pink, gray) or the library's own color by name or id (list_colors). One, comma-separated, or a list.";
+const ids = z.array(ref).min(1).max(100);
+const NOTE_MAX = 100_000;
+
+export const searchInput = z
+  .object({
+    query: z.string().trim().min(1).max(200).describe("What to look for, in plain words (1 to 200 characters)."),
+    category: ref.optional().describe("A category slug from get_library."),
+    project: ref.optional().describe("A project id from get_library."),
+    tag: tag.optional().describe("Only drops with this tag."),
+    kind: kind.optional().describe("link, note, image or file."),
+    color: colorFilter.optional().describe(colorFilterText),
+    saved_after: dayInput.optional().describe(`Saved on or after: ${day}.`),
+    saved_before: dayInput.optional().describe(`Saved before: ${day}.`),
+    include_archived: z
+      .boolean()
+      .optional()
+      .describe("Deprecated and ignored: Archive was removed, so search covers every drop. Removed in the next release."),
+    limit: z.number().int().min(1).max(25).default(10).describe("1 to 25 results (default 10)."),
+  })
+  .strict();
+
+export const fetchInput = z
+  .object({
+    id: ref.describe("The drop's id, from search or a list."),
+    from: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("metadata.next_from from the previous fetch of this drop, unchanged, to read on."),
+  })
+  .strict();
+
+export const listDropsInput = z
+  .object({
+    category: ref.optional().describe("A category slug from get_library."),
+    project: ref.optional().describe("A project id from get_library."),
+    tag: tag.optional(),
+    kind: kind.optional(),
+    platform: z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .optional()
+      .describe(
+        "Where a link points (x, youtube, instagram, github, web, …), or where a note or file came from (upload, email, slack, agent for one an agent saved, …).",
+      ),
+    favorite: z.boolean().optional(),
+    color: colorFilter.optional().describe(colorFilterText),
+    archived: z
+      .boolean()
+      .optional()
+      .describe("Deprecated: Archive was removed. true lists none, false or unset lists every drop. Removed in the next release."),
+    saved_after: dayInput.optional().describe(`Saved on or after: ${day}.`),
+    saved_before: dayInput.optional().describe(`Saved before: ${day}.`),
+    sort: z
+      .enum(["saved_desc", "saved_asc", "updated_desc"])
+      .default("saved_desc")
+      .describe("saved_desc (default), saved_asc or updated_desc."),
+    limit: z.number().int().min(1).max(50).default(20).describe("1 to 50 a page (default 20)."),
+    cursor: z.string().trim().min(1).max(1000).optional().describe("next_cursor from the previous page, unchanged."),
+  })
+  .strict();
+
+export const getLibraryInput = z.object({}).strict();
+
+/** One drop's fields: the call's own, or each item's. */
+const saveFields = {
+  url: z.string().trim().min(1).max(2048).optional().describe("A link to save; MyDrops reads the page."),
+  text: z
+    .string()
+    .optional()
+    .describe(
+      "A note or research text. Without url or upload_id: up to 4,000 characters is the note; longer (up to 1 MB) is saved as a Markdown file named after title. With url or upload_id it is the drop's note.",
+    ),
+  title: z.string().trim().min(1).max(500).optional().describe("The drop's title; MyDrops picks one if left out."),
+  note: z.string().max(NOTE_MAX).optional().describe("A note on the drop."),
+  category: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .optional()
+    .describe("A category of the library, by slug or name (get_library lists them). Only when the person named it."),
+  project: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .optional()
+    .describe("A project by id or name; a name that matches none creates it."),
+  tags: z.array(z.string()).max(20).optional().describe("Up to 20 tags."),
+  upload_id: ref.optional().describe("Finishes an upload from upload_file, after the bytes were PUT."),
+  idempotency_key: z
+    .string()
+    .min(8)
+    .max(255)
+    .optional()
+    .describe(
+      "8 to 255 characters, such as a UUID: the same key and inputs within 24 hours answer the first save again instead of saving twice.",
+    ),
+};
+
+export const saveInput = z
+  .object({
+    ...saveFields,
+    items: z
+      .array(z.object(saveFields).strict())
+      .min(1)
+      .max(SAVE_BATCH_MAX)
+      .optional()
+      .describe(
+        `Several drops in one call: 1 to ${String(SAVE_BATCH_MAX)} items, each with the fields above and its own idempotency_key. Leave the other fields out when you send items. Each item is saved on its own: one that fails doesn't stop the rest. Answers results, one per item in order (the drop card, or its error), with saved and failed counts.`,
+      ),
+  })
+  .strict();
+
+export const uploadFileInput = z
+  .object({
+    name: z.string().trim().min(1).max(255).describe("The file's name, with its extension."),
+    size: z.number().int().positive().describe("Its size in bytes (up to 64 MB here)."),
+    sha256: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-f0-9]{64}$/, "must be the SHA-256 of the bytes as 64 hex characters")
+      .describe("Its SHA-256, 64 hex characters."),
+    mime: z.string().trim().max(255).optional().describe("Its media type, such as application/pdf."),
+  })
+  .strict();
+
+export const updateDropsInput = z
+  .object({
+    title: z.string().trim().max(500).nullable().optional().describe("A new title (one id only)."),
+    note: z.string().max(NOTE_MAX).nullable().optional().describe("The new note, replacing the old (one id only)."),
+    categories: z
+      .array(z.string().trim().min(1).max(64))
+      .max(10)
+      .optional()
+      .describe("Replaces the drops' categories; each by slug or name."),
+    add_tags: z.array(z.string()).min(1).max(20).optional().describe("Tags to add."),
+    remove_tags: z.array(z.string()).min(1).max(20).optional().describe("Tags to take off."),
+    add_to_project: ref.optional().describe("A project id to add them to."),
+    remove_from_project: ref.optional().describe("A project id to take them out of."),
+    favorite: z.boolean().optional(),
+    archived: z.boolean().optional().describe("Deprecated and ignored: Archive was removed. Removed in the next release."),
+    pinned: z.boolean().optional(),
+    color: colorName
+      .nullable()
+      .optional()
+      .describe(
+        "A row color: a preset (red, orange, yellow, green, teal, blue, purple, pink, gray) or the library's own color by name or id (list_colors); null takes it off.",
+      ),
+    ids: ids.describe("1 to 100 drop ids."),
+  })
+  .strict();
+
+export const deleteDropsInput = z
+  .object({
+    ids: ids.describe("1 to 100 drop ids."),
+    restore: z
+      .boolean()
+      .default(false)
+      .describe("true brings the drops back from the Trash (default false: moves them there)."),
+  })
+  .strict();
+
+export const manageProjectsInput = z
+  .object({
+    action: z.enum(["create", "rename", "delete"]),
+    id: z.string().optional().describe("The project's id (rename, delete), from get_library."),
+    name: z.string().optional().describe("The project's name (create, rename)."),
+    icon: z.string().nullable().optional().describe("An icon name, or null."),
+    color: z.string().nullable().optional().describe("A color name, or null."),
+  })
+  .strict();
+
+export const manageCategoriesInput = z
+  .object({
+    action: z.enum(["create", "update", "delete"]),
+    slug: z.string().optional().describe("The category's slug (update, delete), from get_library."),
+    name: z.string().optional().describe("Its name (create, update)."),
+    description: z.string().optional().describe("What belongs in it: MyDrops reads this when it files drops."),
+    auto_archive: z.boolean().optional().describe("Deprecated and ignored: Archive was removed. Removed in the next release."),
+  })
+  .strict();
+
+export const listColorsInput = z.object({}).strict();
+
+export const createColorInput = z
+  .object({
+    name: z.string().trim().min(1).max(32).describe("Its name, 1 to 32 characters, not one the library has."),
+    hex: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .describe("Its color as #rrggbb, not one the library has."),
+  })
+  .strict();
+
+export const listViewsInput = z.object({}).strict();

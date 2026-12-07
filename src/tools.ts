@@ -39,6 +39,41 @@ function needsKey(ctx: ApiContext): Outcome | undefined {
   return ctx.apiKey ? undefined : fail(missingKeyError());
 }
 
+/** A colour filter as the API takes it: one value, a list joined with commas. */
+function colorQuery(color: string | string[] | undefined): string | undefined {
+  return Array.isArray(color) ? color.join(",") : color;
+}
+
+// list_views
+
+export async function listViews(ctx: ApiContext): Promise<Outcome> {
+  const res = await apiRequest(ctx, { method: "GET", path: "/views" });
+  if (!res.ok) return fail(res.error);
+  const body = asObject(res.data);
+  return ok({ views: Array.isArray(body.data) ? body.data : Array.isArray(body.views) ? body.views : [] });
+}
+
+// list_colors and create_color
+
+export async function listColors(ctx: ApiContext): Promise<Outcome> {
+  const res = await apiRequest(ctx, { method: "GET", path: "/colors" });
+  if (!res.ok) return fail(res.error);
+  const body = asObject(res.data);
+  return ok({ colors: Array.isArray(body.data) ? body.data : Array.isArray(body.colors) ? body.colors : [] });
+}
+
+export interface ColorArgs {
+  name: string;
+  hex: string;
+}
+
+export async function createColor(ctx: ApiContext, a: ColorArgs): Promise<Outcome> {
+  const noKey = needsKey(ctx);
+  if (noKey) return noKey;
+  const res = await apiRequest(ctx, { method: "POST", path: "/colors", body: { name: a.name, hex: a.hex } });
+  return res.ok ? ok(wrap(res.data, "color")) : fail(res.error);
+}
+
 // search
 
 export interface SearchArgs {
@@ -47,6 +82,7 @@ export interface SearchArgs {
   project?: string;
   tag?: string;
   kind?: string;
+  color?: string | string[];
   saved_after?: string;
   saved_before?: string;
   include_archived?: boolean;
@@ -63,6 +99,7 @@ export async function search(ctx: ApiContext, a: SearchArgs): Promise<Outcome> {
       project: a.project,
       tag: a.tag,
       kind: a.kind,
+      color: colorQuery(a.color),
       saved_after: a.saved_after,
       saved_before: a.saved_before,
       include_archived: a.include_archived,
@@ -121,6 +158,7 @@ export interface ListArgs {
   kind?: string;
   platform?: string;
   favorite?: boolean;
+  color?: string | string[];
   archived?: boolean;
   saved_after?: string;
   saved_before?: string;
@@ -130,7 +168,7 @@ export interface ListArgs {
 }
 
 export async function listDrops(ctx: ApiContext, a: ListArgs): Promise<Outcome> {
-  const res = await apiRequest(ctx, { method: "GET", path: "/drops", query: { ...a } });
+  const res = await apiRequest(ctx, { method: "GET", path: "/drops", query: { ...a, color: colorQuery(a.color) } });
   if (!res.ok) return fail(res.error);
   return ok(renameList(res.data, "drops"));
 }
@@ -144,7 +182,7 @@ export async function getLibrary(ctx: ApiContext): Promise<Outcome> {
 
 // save
 
-export interface SaveArgs {
+export interface SaveItem {
   url?: string;
   text?: string;
   title?: string;
@@ -156,9 +194,23 @@ export interface SaveArgs {
   idempotency_key?: string;
 }
 
+export interface SaveArgs extends SaveItem {
+  /** Several drops in one call, each with its own idempotency_key. */
+  items?: SaveItem[];
+}
+
+/** The most items one save takes. */
+export const SAVE_BATCH_MAX = 20;
+
 export async function save(ctx: ApiContext, a: SaveArgs): Promise<Outcome> {
   const noKey = needsKey(ctx);
   if (noKey) return noKey;
+  if (a.items) {
+    // Each item keeps its key in the body; MyDrops checks each item, and refuses fields beside items.
+    const { items, ...rest } = a;
+    const res = await apiRequest(ctx, { method: "POST", path: "/drops", body: { ...defined(rest), items: items.map(({ ...item }) => defined(item)) } });
+    return res.ok ? ok(asObject(res.data)) : fail(res.error);
+  }
   if (!a.url && !a.text && !a.upload_id) {
     return fail(invalidRequest("Nothing to save.", "Pass at least one of url, text or upload_id."));
   }
@@ -173,7 +225,8 @@ export interface UploadArgs {
   name: string;
   size: number;
   sha256: string;
-  mime: string;
+  /** Optional, as on the hosted server. */
+  mime?: string;
 }
 
 /** The most upload_file takes in one PUT; larger files go up in parts, over REST or with the CLI. */
@@ -196,8 +249,10 @@ export async function uploadFile(ctx: ApiContext, a: UploadArgs): Promise<Outcom
 
 export interface UpdateArgs {
   ids: string[];
-  title?: string;
-  note?: string;
+  /** null clears it. */
+  title?: string | null;
+  /** null clears it. */
+  note?: string | null;
   categories?: string[];
   add_tags?: string[];
   remove_tags?: string[];
@@ -206,6 +261,8 @@ export interface UpdateArgs {
   favorite?: boolean;
   archived?: boolean;
   pinned?: boolean;
+  /** A preset key, the library's own colour by name or id; null takes it off. */
+  color?: string | null;
 }
 
 export async function updateDrops(ctx: ApiContext, a: UpdateArgs): Promise<Outcome> {
@@ -218,7 +275,7 @@ export async function updateDrops(ctx: ApiContext, a: UpdateArgs): Promise<Outco
     return fail(
       invalidRequest(
         "Nothing to change.",
-        "Pass at least one of title, note, categories, add_tags, remove_tags, add_to_project, remove_from_project, favorite, archived or pinned.",
+        "Pass at least one of title, note, categories, add_tags, remove_tags, add_to_project, remove_from_project, favorite, pinned or color.",
       ),
     );
   }
@@ -249,8 +306,10 @@ export interface ProjectArgs {
   action: "create" | "rename" | "delete";
   id?: string;
   name?: string;
-  icon?: string;
-  color?: string;
+  /** null clears it. */
+  icon?: string | null;
+  /** null clears it. */
+  color?: string | null;
 }
 
 function wrap(data: unknown, key: string): Json {
@@ -298,7 +357,7 @@ export async function manageCategories(ctx: ApiContext, a: CategoryArgs): Promis
   }
   if (!a.slug) return fail(invalidRequest(`${a.action} needs the category's slug.`, "Pass slug: get_library lists every category with its slug."));
   if (a.action === "update") {
-    if (Object.keys(fields).length === 0) return fail(invalidRequest("Nothing to change.", "Pass name, description or auto_archive."));
+    if (Object.keys(fields).length === 0) return fail(invalidRequest("Nothing to change.", "Pass name or description."));
     const res = await apiRequest(ctx, { method: "PATCH", path: `/categories/${segment(a.slug)}`, body: fields });
     return res.ok ? ok(wrap(res.data, "category")) : fail(res.error);
   }

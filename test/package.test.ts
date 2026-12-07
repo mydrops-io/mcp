@@ -181,7 +181,8 @@ describe("the package that npm gets", () => {
     const files = packedFiles(json);
     expect(packProblems(files)).toEqual([]);
     expect(files).toContain("dist/index.js");
-  });
+    // npm pack takes several seconds on a busy machine.
+  }, 30_000);
 });
 
 describe("RELEASING.md", () => {

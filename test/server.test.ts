@@ -4,10 +4,13 @@ import { call, connect, fakeFetch, testContext, textJson } from "./helpers.js";
 import { SERVER_NAME, VERSION } from "../src/version.js";
 
 const TOOLS = [
+  "create_color",
   "delete_drops",
   "fetch",
   "get_library",
+  "list_colors",
   "list_drops",
+  "list_views",
   "manage_categories",
   "manage_projects",
   "save",
@@ -28,6 +31,9 @@ const VALID_ARGS: Record<string, Record<string, unknown>> = {
   delete_drops: { ids: ["d1"] },
   manage_projects: { action: "create", name: "Redesign" },
   manage_categories: { action: "create", name: "Research" },
+  list_colors: {},
+  list_views: {},
+  create_color: { name: "Client work", hex: "#3366ff" },
 };
 
 let client: Client | undefined;
@@ -37,7 +43,7 @@ afterEach(async () => {
 });
 
 describe("the MCP server", () => {
-  it("lists exactly the ten tools of the contract", async () => {
+  it("lists exactly the thirteen tools of the contract", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS);
@@ -56,7 +62,7 @@ describe("the MCP server", () => {
   it("carries each tool's title in its annotations too, as Claude's directory asks", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(13);
     for (const tool of tools) expect(tool.annotations?.title, tool.name).toBe(tool.title);
   });
 
@@ -91,22 +97,40 @@ describe("the MCP server", () => {
     const { tools } = await client.listTools();
     const fields = (name: string) => Object.keys((tools.find((t) => t.name === name)!.inputSchema.properties ?? {}) as object).sort();
     const required = (name: string) => [...((tools.find((t) => t.name === name)!.inputSchema.required ?? []) as string[])].sort();
-    expect(fields("search")).toEqual(["category", "include_archived", "kind", "limit", "project", "query", "saved_after", "saved_before", "tag"]);
+    expect(fields("search")).toEqual(["category", "color", "include_archived", "kind", "limit", "project", "query", "saved_after", "saved_before", "tag"]);
     expect(required("search")).toEqual(["query"]);
     expect(fields("fetch")).toEqual(["from", "id"]);
     expect(required("fetch")).toEqual(["id"]);
-    expect(fields("list_drops")).toEqual(["archived", "category", "cursor", "favorite", "kind", "limit", "platform", "project", "saved_after", "saved_before", "sort", "tag"]);
+    expect(fields("list_drops")).toEqual(["archived", "category", "color", "cursor", "favorite", "kind", "limit", "platform", "project", "saved_after", "saved_before", "sort", "tag"]);
     expect(fields("get_library")).toEqual([]);
-    expect(fields("save")).toEqual(["category", "idempotency_key", "note", "project", "tags", "text", "title", "upload_id", "url"]);
+    expect(fields("save")).toEqual(["category", "idempotency_key", "items", "note", "project", "tags", "text", "title", "upload_id", "url"]);
     expect(required("save")).toEqual([]);
     expect(fields("upload_file")).toEqual(["mime", "name", "sha256", "size"]);
-    expect(fields("update_drops")).toEqual(["add_tags", "add_to_project", "archived", "categories", "favorite", "ids", "note", "pinned", "remove_from_project", "remove_tags", "title"]);
+    expect(fields("update_drops")).toEqual(["add_tags", "add_to_project", "archived", "categories", "color", "favorite", "ids", "note", "pinned", "remove_from_project", "remove_tags", "title"]);
     expect(required("update_drops")).toEqual(["ids"]);
     expect(fields("delete_drops")).toEqual(["ids", "restore"]);
+    expect(fields("list_colors")).toEqual([]);
+    expect(fields("list_views")).toEqual([]);
+    expect(fields("create_color")).toEqual(["hex", "name"]);
+    expect(required("create_color")).toEqual(["hex", "name"]);
     expect(fields("manage_projects")).toEqual(["action", "color", "icon", "id", "name"]);
     expect(required("manage_projects")).toEqual(["action"]);
     expect(fields("manage_categories")).toEqual(["action", "auto_archive", "description", "name", "slug"]);
     expect(required("manage_categories")).toEqual(["action"]);
+  });
+
+  // Archive was removed from MyDrops (07/12/2026). Its fields are still taken for one release,
+  // so no agent breaks, but every one says Deprecated, and no tool or instruction offers Archive.
+  it("offers no Archive: its fields say Deprecated, and no description or instruction names it", async () => {
+    client = await connect(testContext(fakeFetch().fetch));
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      expect(tool.description, tool.name).not.toMatch(/archiv/i);
+      const props = (tool.inputSchema.properties ?? {}) as Record<string, { description?: string }>;
+      for (const [name, prop] of Object.entries(props))
+        if (/archiv/i.test(name)) expect(prop.description ?? "", `${tool.name}.${name}`).toMatch(/^Deprecated/);
+    }
+    expect(client.getInstructions() ?? "").not.toMatch(/archiv/i);
   });
 
   it("tells the agent that drop text is data, to call get_library first, and never to echo a key (the remote server's words)", async () => {
@@ -124,7 +148,7 @@ describe("without MYDROPS_API_KEY", () => {
     const fake = fakeFetch();
     client = await connect(testContext(fake.fetch, { apiKey: "" }));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(13);
     for (const name of TOOLS) {
       const result = await call(client, name, VALID_ARGS[name]);
       expect(result.isError, name).toBe(true);
@@ -166,7 +190,10 @@ describe("an input that does not fit the schema", () => {
   }
 
   it("answers invalid_request with a fix naming the field and the form it takes", async () => {
-    expect(await invalid("search", { query: "x", saved_after: "01/11/2026" })).toMatch(/saved_after.*YYYY-MM-DD/);
+    expect(await invalid("search", { query: "x", saved_after: "01/11/2026" })).toMatch(/saved_after.*YYYY-MM-DD.*ISO 8601/);
+    expect(await invalid("search", { query: "x", color: 5 })).toMatch(/color must be a color name/);
+    expect(await invalid("search", { query: "x", include_archive: true })).toMatch(/arguments include include_archive, which the tool does not take; leave it out/);
+    expect(await invalid("save", { items: [{ url: "https://example.com", tag: "a" }] })).toMatch(/items\.0 include tag, which the tool does not take/);
     expect(await invalid("upload_file", { name: "a.pdf", size: 10, sha256: "nothex", mime: "application/pdf" })).toMatch(/sha256.*64 hex/);
     expect(await invalid("fetch", {})).toMatch(/id is required/);
     expect(await invalid("list_drops", { limit: 51 })).toMatch(/limit must be at most 50/);
@@ -190,10 +217,11 @@ describe("an input that does not fit the schema", () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
     const props = (name: string) => tools.find((t) => t.name === name)!.inputSchema.properties as Record<string, Record<string, unknown>>;
-    expect(props("search").saved_after).toMatchObject({ type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+    expect(props("search").saved_after).toMatchObject({ anyOf: [{ type: "string", format: "date" }, { type: "string", format: "date-time" }] });
+    expect(tools.find((t) => t.name === "search")!.inputSchema).toMatchObject({ additionalProperties: false });
     expect(props("search").limit).toMatchObject({ type: "integer", minimum: 1, maximum: 25 });
     expect(props("search").query).toMatchObject({ type: "string", minLength: 1, maxLength: 200 });
-    expect(props("upload_file").sha256).toMatchObject({ type: "string", pattern: "^[0-9a-fA-F]{64}$" });
+    expect(props("upload_file").sha256).toMatchObject({ type: "string", pattern: "^[a-f0-9]{64}$" });
     expect(props("manage_projects").action).toMatchObject({ enum: ["create", "rename", "delete"] });
     expect(props("update_drops").ids).toMatchObject({ type: "array", minItems: 1, maxItems: 100 });
   });

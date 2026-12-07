@@ -35,8 +35,11 @@ function expected(issue: Issue): string {
       return `must be ${issue.inclusive ? "at most" : "less than"} ${issue.maximum}`;
     case "invalid_value":
       return `must be one of: ${issue.values.map(String).join(", ")}`;
+    case "unrecognized_keys":
+      return `include ${issue.keys.join(", ")}, which the tool does not take; leave ${issue.keys.length === 1 ? "it" : "them"} out`;
     case "invalid_format":
-      // The schemas give their patterns a message that reads on from the field's name.
+    case "invalid_union":
+      // The schemas give their patterns and unions a message that reads on from the field's name.
       return issue.message;
     default:
       return `is not valid (${issue.message})`;

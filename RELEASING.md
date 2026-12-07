@@ -6,7 +6,8 @@ A release goes to two places: npm (`mydrops-mcp`) and the MCP Registry (`io.gith
 
 ## Every release
 
-1. In `CHANGELOG.md`, add and date the entry: `## 0.1.1 (DD/MM/YYYY)`. Set the same version in `package.json`, `package-lock.json` (its first two `"version"` fields), `src/version.ts` and `server.json` (both `version` fields). A test fails if they differ. Commit and push. CI must be green.
+1. Refresh the copy of the hosted server's tools: with `MYDROPS_API_KEY` set in your environment to an API key or a MyDrops sign-in token (never typed into the command), run `npm run fixture:hosted`, then `npm test`. If the hosted tools changed, `test/hosted-parity.test.ts` names each field that differs: change `src/inputs.ts` and `src/server.ts` to match, word for word, before going on. Commit the refreshed `test/fixtures/hosted-tools.json` with the release. Without a key, take the copy from the hosted server's code instead: list the tools of the MyDrops codebase's MCP module (its `createMcpServer`) with an in-memory MCP client and save them in the same shape. 0.2.0's copy was made that way, from the codebase's `main`, and then checked live: `npm run fixture:hosted` against `https://mydrops.io/mcp` (07/12/2026, signed in to a test account with the CLI's own sign-in instead of an API key) saved a byte-identical file, and the parity test found no differences.
+   In `CHANGELOG.md`, add and date the entry: `## 0.2.0 (DD/MM/YYYY)`. Set the same version in `package.json`, `package-lock.json` (its first two `"version"` fields), `src/version.ts` and `server.json` (both `version` fields). A test fails if they differ. Commit and push. CI must be green.
 2. Check it from a clean copy of `main`, since a working folder may hold changes that are not committed. Clone into your temp folder, never next to the other repositories:
 
    ```bash
@@ -20,12 +21,16 @@ A release goes to two places: npm (`mydrops-mcp`) and the MCP Registry (`io.gith
 3. Tag and push:
 
    ```bash
-   git tag -a v0.1.1 -m "mydrops-mcp 0.1.1" && git push origin v0.1.1
+   git tag -a v0.2.0 -m "mydrops-mcp 0.2.0" && git push origin v0.2.0
    ```
 
    The release workflow runs the tests and checks again, publishes to npm with provenance, publishes to the MCP Registry, and creates the GitHub release from the changelog entry. A version already on npm is not published again, and a version already in the Registry is skipped, so a re-run finishes whatever is missing.
-4. Check: `npm view mydrops-mcp version`, `npx -y --prefer-online mydrops-mcp@0.1.1` starts (npx caches, and `--prefer-online` avoids a stale "no matching version"), and the Registry lists the version at `https://registry.modelcontextprotocol.io/v0/servers?search=io.github.mydrops-io/mydrops`.
+4. Check: `npm view mydrops-mcp version`, `npx -y --prefer-online mydrops-mcp@0.2.0` starts (npx caches, and `--prefer-online` avoids a stale "no matching version"), and the Registry lists the version at `https://registry.modelcontextprotocol.io/v0/servers?search=io.github.mydrops-io/mydrops`.
 5. Delete the clone: `cd .. && rm -rf mydrops-mcp-release`.
+
+## Not the same yet
+
+The hosted server declares an `outputSchema` for every tool; this package declares none, and `test/hosted-parity.test.ts` exempts that one field by name. Whether to add them is still open: with them, the SDK checks every answer the REST API gives against its schema.
 
 ## Until trusted publishing is set up
 

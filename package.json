@@ -1,6 +1,6 @@
 {
   "name": "mydrops-mcp",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "MCP server for MyDrops: search, read and save the links, posts and files you keep in MyDrops from any MCP client.",
   "type": "module",
   "main": "dist/index.js",
@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "prepare": "npm run build",
     "prepublishOnly": "npm run build",
-    "release:check": "node tools/release.ts"
+    "release:check": "node tools/release.ts",
+    "fixture:hosted": "node tools/hosted-tools.ts"
   },
   "keywords": [
     "mcp",
@@ -45,7 +46,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "zod": "^4.6.7"
+    "zod": "4.3.6"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

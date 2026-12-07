@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 (07/12/2026)
+
+- Thirteen tools, as the hosted server has: `list_colors` and `create_color` for row colors, `color` on `search`, `list_drops` and `update_drops` (null takes it off), and `list_views` for the person's saved views, each with the `list_drops` arguments that open it.
+- `save` takes up to 20 drops at once in `items`, each with its own `idempotency_key`, and answers a result per item.
+- Archive was removed from MyDrops. `include_archived` (`search`), `archived` (`list_drops`, `update_drops`) and `auto_archive` (`manage_categories`) are still accepted for one release but do nothing, and their descriptions say so. The next release removes them.
+- Every tool's inputs are the hosted server's: the same fields, limits, defaults and descriptions. Two changes show to callers. `saved_after` and `saved_before` (`search`, `list_drops`) take a full ISO 8601 time with its offset, such as `2026-11-01T09:00:00Z`, as well as a date. An argument a tool does not take is now an `invalid_request` naming it, where 0.1.1 ignored it.
+- `search` and `list_drops` send their default `limit` (and `list_drops` its `sort`), and `delete_drops` sends `restore: false`, so a call without them reads the same as on the hosted server.
+- A test compares this package's `tools/list` with the hosted server's, field by field (`npm run fixture:hosted` refreshes the copy it compares with).
+
 ## 0.1.1 (06/12/2026)
 
 - The package now carries the server. 0.1.0 was published without `dist/`, so `npx -y mydrops-mcp` could not start it; use 0.1.1.

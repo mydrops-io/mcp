@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.mydrops--io%2Fmydrops-green?style=flat-square)](https://registry.modelcontextprotocol.io)
 
-[Installation](#installation) | [Tools](#tools) | [Try it](#try-it) | [Configuration](#configuration) | [Development](#development) | [Security](#security)
+[What you can ask](#what-you-can-ask) | [Installation](#installation) | [Tools](#tools) | [Try it](#try-it) | [Configuration](#configuration) | [Development](#development) | [Security](#security)
 
 </div>
 
@@ -16,7 +16,15 @@
 
 MyDrops keeps the links, posts and files you save from Slack, Telegram, Discord, KakaoTalk, email and your phone, and finds them when you ask.
 
-This server gives your agent ten tools to search your drops, read them in full, and save new ones, filed into a category and the project you name. MyDrops hosts it at `https://mydrops.io/mcp`, where you sign in with your MyDrops account. This package runs the same tools on your computer, with an API key.
+This server gives your agent thirteen tools to search your drops, read them in full, and save new ones, filed into a category and the project you name. MyDrops hosts it at `https://mydrops.io/mcp`, where you sign in with your MyDrops account. This package runs the same tools on your computer, with an API key.
+
+## What you can ask
+
+**Ask about what you saved.** "What UI designs did I save? Pick the three best for a dashboard." The agent searches your drops and answers with a link to each drop it picks.
+
+**Save research.** "Save this research to MyDrops in my SaaS project." The agent saves it as a note in that project, MyDrops files it into a category, and the agent gives you the link.
+
+**Tidy up.** "Mark the drops about pricing red, and show me my saved views." The agent sets a row color on each drop and lists your views, each with the filters that open it.
 
 ## Installation
 
@@ -233,20 +241,23 @@ Installing it is optional: `npx -y mydrops-mcp` fetches it on first run. Without
 
 ## Tools
 
-The same ten tools, with the same inputs and outputs, as the hosted server.
+The same thirteen tools, with the same inputs and outputs, as the hosted server.
 
 | Tool | What it does |
 | --- | --- |
-| `search` | Finds drops by what is in them: titles, text, notes, words in pictures, pages of files. |
+| `search` | Finds drops by what is in them: titles, text, notes, words in pictures, pages of files. Filters by category, project, tag, kind, color or date. |
 | `fetch` | Reads one drop in full: its text, properties, file and where it came from. |
-| `list_drops` | Browses drops by category, project, tag, kind or date, newest first, a page at a time. |
+| `list_drops` | Browses drops by category, project, tag, kind, color or date, newest first, a page at a time. |
+| `list_views` | Lists your saved views, each with the `list_drops` arguments that open it. |
 | `get_library` | Shows the person, the workspace, its categories, projects, top tags and usage. |
 | `save` | Saves a link, a note, research text or an uploaded file into a category and project. |
 | `upload_file` | Gives a signed URL to upload a file of up to 64 MB, then `save` finishes it with the `upload_id`. Larger files go through the REST API or the CLI (`npx mydrops save --file`). |
-| `update_drops` | Renames, notes, sets categories and tags, moves between projects, favorites, archives or pins drops. |
+| `update_drops` | Renames, notes, sets categories and tags, moves between projects, favorites, pins or colors drops. |
 | `delete_drops` | Moves drops to the Trash (restorable for 30 days), or brings them back. |
 | `manage_projects` | Creates, renames or deletes a project. Deleting a project keeps its drops. |
 | `manage_categories` | Creates, renames, describes or deletes a category. Its drops move to Other. |
+| `list_colors` | Lists the row colors drops can wear: the nine presets and the library's own. |
+| `create_color` | Makes a row color of the library's own, by name and hex. |
 
 Every result carries its JSON in `structuredContent` and the same JSON as text. A failure has `isError: true` and `{ ok: false, code, message, retryable }`, plus `fix` or `limit` when MyDrops sends them; its text starts with `Error: <message>` on a line of its own. Retry only when `retryable` is true. The tools, their words and their errors are the same as the remote server's at `https://mydrops.io/mcp`.
 
