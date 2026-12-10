@@ -11,6 +11,7 @@ const TOOLS = [
   "edit_drop",
   "fetch",
   "get_library",
+  "get_profile",
   "history",
   "list_colors",
   "list_drops",
@@ -45,6 +46,7 @@ const VALID_ARGS: Record<string, Record<string, unknown>> = {
   history: { id: "d1" },
   restore_revision: { id: "d1", revision: 1 },
   digest: {},
+  get_profile: {},
 };
 
 let client: Client | undefined;
@@ -54,7 +56,7 @@ afterEach(async () => {
 });
 
 describe("the MCP server", () => {
-  it("lists exactly the eighteen tools of the contract", async () => {
+  it("lists exactly the nineteen tools of the contract", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS);
@@ -73,7 +75,7 @@ describe("the MCP server", () => {
   it("carries each tool's title in its annotations too, as Claude's directory asks", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(18);
+    expect(tools).toHaveLength(19);
     for (const tool of tools) expect(tool.annotations?.title, tool.name).toBe(tool.title);
   });
 
@@ -155,7 +157,7 @@ describe("without MYDROPS_API_KEY", () => {
     const fake = fakeFetch();
     client = await connect(testContext(fake.fetch, { apiKey: "" }));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(18);
+    expect(tools).toHaveLength(19);
     for (const name of TOOLS) {
       const result = await call(client, name, VALID_ARGS[name]);
       // The client listed the tools first, so it checks every structuredContent against the

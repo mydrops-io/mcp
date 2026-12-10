@@ -1,7 +1,13 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
   CallToolRequestSchema,
+  ErrorCode,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
   ListToolsRequestSchema,
+  McpError,
+  ReadResourceRequestSchema,
   type CallToolResult,
 } from "@modelcontextprotocol/sdk/types.js";
 import { invalidRequest } from "./client.js";
@@ -40,6 +46,7 @@ const RUN: Readonly<Record<string, Run>> = {
   list_drops: tools.listDrops,
   digest: tools.digest,
   related: tools.related,
+  get_profile: tools.getProfile,
   get_library: tools.getLibrary,
   save: tools.save,
   upload_file: tools.uploadFile,
@@ -59,7 +66,7 @@ const RUN: Readonly<Record<string, Run>> = {
 export function createServer(ctx: ApiContext): Server {
   const server = new Server(
     { name: SERVER_NAME, version: VERSION },
-    { capabilities: { tools: {} }, instructions: INSTRUCTIONS },
+    { capabilities: { tools: {}, resources: {}, prompts: {} }, instructions: INSTRUCTIONS },
   );
   const byName = new Map(CONTRACT.tools.map((tool) => [tool.name, tool]));
 
@@ -84,6 +91,33 @@ export function createServer(ctx: ApiContext): Server {
     return toResult(await run(ctx, parsed.data as never), tool.outputSchema);
   });
 
+  // The profile as a resource and a prompt, as the hosted server serves them (resources/list and
+  // prompts/list are the contract's). Both read GET /profile; a failure is a protocol error with
+  // the message and its fix, since resources and prompts have no isError result.
+  const profile = async () => {
+    const out = await tools.getProfile(ctx);
+    if (!out.ok) throw new McpError(ErrorCode.InvalidRequest, `${out.error.message}${out.error.fix ? ` Fix: ${String(out.error.fix)}` : ""}`);
+    return { brief: String(out.value.brief ?? ""), off: out.value.status === "off" };
+  };
+  const brief = async () => (await profile()).brief;
+  server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: CONTRACT.resources }) as never);
+  server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+    const known = CONTRACT.resources.find((r) => r.uri === request.params.uri);
+    if (!known) throw new McpError(ErrorCode.InvalidParams, `There is no resource ${request.params.uri}. Use one of: ${CONTRACT.resources.map((r) => r.uri).join(", ")}.`);
+    return { contents: [{ uri: known.uri, mimeType: known.mimeType ?? "text/markdown", text: await brief() }] };
+  });
+  server.setRequestHandler(ListPromptsRequestSchema, () => ({ prompts: CONTRACT.prompts }) as never);
+  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+    if (!CONTRACT.prompts.some((p) => p.name === request.params.name)) {
+      throw new McpError(ErrorCode.InvalidParams, `There is no prompt ${request.params.name}. Use one of: ${CONTRACT.prompts.map((p) => p.name).join(", ")}.`);
+    }
+    // Turned off in Settings, Agents: say so, and nothing else (as the hosted server does).
+    const got = await profile();
+    const text = got.off
+      ? "I turned my MyDrops profile off, so there's nothing to load."
+      : `Here is my profile from MyDrops. Keep it in mind for this conversation.\n\n${got.brief}`;
+    return { messages: [{ role: "user" as const, content: { type: "text" as const, text } }] };
+  });
 
   return server;
 }

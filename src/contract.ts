@@ -29,6 +29,9 @@ export interface JsonSchema {
 export interface Contract {
   instructions: string;
   tools: ContractTool[];
+  /** resources/list and prompts/list, as the hosted server lists them. */
+  resources: { name: string; uri: string; title?: string; description?: string; mimeType?: string }[];
+  prompts: { name: string; title?: string; description?: string }[];
   /** Each error code's HTTP status, whether to retry, and the hosted server's fix. */
   errors: Record<string, { status: number; retryable: boolean; fix: string }>;
 }

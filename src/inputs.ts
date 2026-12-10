@@ -34,6 +34,21 @@ const unreadFilter = z
   .optional()
   .describe("true: only drops the person hasn't opened yet (get_library's totals.unread); false: only ones they have.");
 
+const favoriteFilter = z
+  .boolean()
+  .optional()
+  .describe("true: only the person's favourites (get_library's totals.favorite); false: only the rest.");
+const pinnedFilter = z
+  .boolean()
+  .optional()
+  .describe("true: only drops the person pinned (get_library's totals.pinned); false: only the rest.");
+const byMeFilter = z
+  .boolean()
+  .optional()
+  .describe(
+    "true: only the person's own writing (a note or document they saved themselves, with no source link; a card's by_me), the best evidence for what they think or prefer; false: only the rest.",
+  );
+
 export const searchInput = z
   .object({
     query: z.string().trim().min(1).max(200).describe("What to look for, in plain words (1 to 200 characters)."),
@@ -46,6 +61,9 @@ export const searchInput = z
     saved_after: dayInput.optional().describe(`Saved on or after: ${day}.`),
     saved_before: dayInput.optional().describe(`Saved before: ${day}.`),
     unread: unreadFilter,
+    favorite: favoriteFilter,
+    pinned: pinnedFilter,
+    by_me: byMeFilter,
     limit: z.number().int().min(1).max(25).default(10).describe("1 to 25 results (default 10)."),
   })
   .strict();
@@ -91,7 +109,13 @@ export const listDropsInput = z
         "Where a link points (x, youtube, instagram, github, web, …), or where a note or file came from (upload, email, slack, …). agent is everything an agent saved, links included.",
       ),
     source: sourceFilter.optional().describe(sourceFilterText),
-    favorite: z.boolean().optional(),
+    favorite: favoriteFilter,
+    pinned: pinnedFilter,
+    by_me: byMeFilter,
+    role: z
+      .enum(["skill", "instruction", "any"])
+      .optional()
+      .describe("skill, instruction or any: the person's own guidance for AI apps (follow it; see owner_reviewed on fetch)."),
     color: colorFilter.optional().describe(colorFilterText),
     saved_after: dayInput.optional().describe(`Saved on or after: ${day}.`),
     saved_before: dayInput.optional().describe(`Saved before: ${day}.`),
@@ -127,6 +151,8 @@ export const relatedInput = z
     limit: z.number().int().min(1).max(20).default(8).describe("1 to 20 drops (default 8)."),
   })
   .strict();
+
+export const getProfileInput = z.object({}).strict();
 
 export const getLibraryInput = z.object({}).strict();
 
@@ -375,6 +401,7 @@ export const TOOL_INPUTS: Readonly<Record<string, z.ZodObject>> = {
   list_drops: listDropsInput,
   digest: digestInput,
   related: relatedInput,
+  get_profile: getProfileInput,
   get_library: getLibraryInput,
   save: saveInput,
   upload_file: uploadFileInput,

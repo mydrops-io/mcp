@@ -465,3 +465,10 @@ export async function digest(ctx: ApiContext, a: DigestArgs): Promise<Outcome> {
   return res.ok ? ok(asObject(res.data)) : fail(res.error);
 }
 
+// get_profile: who the person is and what they're working on
+
+/** GET /profile: the person's profile, its brief ready to put in context. */
+export async function getProfile(ctx: ApiContext): Promise<Outcome> {
+  const res = await apiRequest(ctx, { method: "GET", path: "/profile" });
+  return res.ok ? ok(asObject(res.data)) : fail(res.error);
+}

@@ -88,6 +88,22 @@ const CARD = {
   updated_at: "2026-12-01T09:00:00.000Z",
   revision: 1,
   updated_by: "agent:Claude Code",
+  role: null,
+  by_me: false,
+};
+const PROFILE_SAMPLE = {
+  person: { id: "u1", name: "Oscar" },
+  workspace: { id: "w1", name: "Oscar's library" },
+  status: "confirmed",
+  shared: true,
+  updated_at: "2026-12-09T09:00:00.000Z",
+  brief: "# Oscar\n\nWorking on the redesign.",
+  who: "A designer.",
+  projects: [],
+  themes: [],
+  tools: [],
+  languages: ["en"],
+  taste: null,
 };
 const page = (data: unknown[]) => ({ data, has_more: false, next_cursor: null });
 const CATEGORY = { slug: "design", name: "Design", description: "Screens and patterns.", count: 3 };
@@ -114,12 +130,13 @@ const CALLS: Record<string, { args: Record<string, unknown>; answer: unknown }> 
           saved_by: CARD.saved_by,
           where: "title",
           unread: true,
+          by_me: false,
         },
       ],
       mode: "keyword",
     },
   },
-  fetch: { args: { id: "d1" }, answer: { ...CARD, text: "The whole article.", next_from: null, text_trust: "untrusted_page", read_status: "full", final_url: "https://linear.app/blog/sidebar", chars_read: 18, media: [], author: null } },
+  fetch: { args: { id: "d1" }, answer: { ...CARD, text: "The whole article.", next_from: null, text_trust: "untrusted_page", role: null, read_status: "full", final_url: "https://linear.app/blog/sidebar", chars_read: 18, media: [], author: null } },
   list_drops: { args: { changed_since: "2026-12-01" }, answer: { ...page([CARD]), changed_until: "2026-12-09T10:00:00.000Z" } },
   related: {
     args: { id: "d1" },
@@ -136,6 +153,7 @@ const CALLS: Record<string, { args: Record<string, unknown>; answer: unknown }> 
       truncated: false,
     },
   },
+  get_profile: { args: {}, answer: PROFILE_SAMPLE },
   get_library: {
     args: {},
     answer: {
@@ -145,8 +163,9 @@ const CALLS: Record<string, { args: Record<string, unknown>; answer: unknown }> 
       categories: [CATEGORY],
       projects: [{ id: "p1", name: "Redesign", count: 2 }],
       tags: [{ name: "sidebar", count: 1 }],
-      totals: { drops: 3, unread: 1 },
+      totals: { drops: 3, unread: 1, favorite: 1, pinned: 0, colored: 0, by_me: 1 },
       plan: { plan: "free", enforced: false, limits: {}, usage: {} },
+      profile: { status: "draft", brief: "# Oscar" },
     },
   },
   save: {
@@ -221,3 +240,77 @@ describe("every tool answers inside the contract's output schema", () => {
   }
 });
 
+// MyDrops can add a field to an answer before this package's contract names it (get_profile's
+// skills did). The SDK's client checks structuredContent against the output schema, and the
+// schemas set additionalProperties false, so an unknown field must be left out, never passed on.
+describe("a field MyDrops adds before the contract names it", () => {
+  for (const tool of contract.tools) {
+    it(`${tool.name} leaves it out, and the SDK's client takes the answer`, async () => {
+      const sample = CALLS[tool.name]!;
+      const answer = { ...(sample.answer as Record<string, unknown>), added_later: [{ id: "s1" }] };
+      const client = await connect(testContext(fakeFetch({ status: 200, body: answer }).fetch));
+      await client.listTools(); // the client checks answers against the schemas it has listed
+      const result = await call(client, tool.name, sample.args);
+      await client.close();
+      expect(result.isError ?? false).toBe(false);
+      expect(result.structuredContent).not.toHaveProperty("added_later");
+    });
+  }
+});
+
+// The profile as a resource and a prompt (the hosted server's P1), listed as the contract lists them.
+const lists = JSON.parse(readFileSync(new URL("../tools.contract.json", import.meta.url), "utf8")) as {
+  resources: unknown[];
+  prompts: unknown[];
+};
+const PROFILE = {
+  person: { id: "u1", name: "Oscar" },
+  workspace: { id: "w1", name: "Oscar's library" },
+  status: "draft",
+  shared: true,
+  updated_at: null,
+  brief: "# Oscar\n\nWorking on the redesign.",
+  who: null,
+  projects: [{ id: "p1", name: "Redesign", count: 2, last_saved_at: "2026-12-09T09:00:00.000Z" }],
+  themes: [{ week: "2026-12-07", labels: ["design"], count: 2 }],
+  tools: ["Claude"],
+  languages: ["en"],
+  taste: null,
+};
+
+describe("the profile resource and prompt", () => {
+  it("are the contract's resources/list and prompts/list", async () => {
+    const client = await connect(testContext(fakeFetch().fetch));
+    expect(json(await client.listResources()).resources).toEqual(lists.resources);
+    expect(json(await client.listPrompts()).prompts).toEqual(lists.prompts);
+    await client.close();
+  });
+
+  it("reads mydrops://profile as the brief, from GET /profile", async () => {
+    const fake = fakeFetch({ status: 200, body: PROFILE });
+    const client = await connect(testContext(fake.fetch));
+    const read = await client.readResource({ uri: "mydrops://profile" });
+    await client.close();
+    expect(fake.calls[0]!.path).toBe("/profile");
+    expect(read.contents).toEqual([{ uri: "mydrops://profile", mimeType: "text/markdown", text: PROFILE.brief }]);
+  });
+
+  it("gets load_my_context as one user message holding the brief", async () => {
+    const client = await connect(testContext(fakeFetch({ status: 200, body: PROFILE }).fetch));
+    const got = await client.getPrompt({ name: "load_my_context" });
+    await client.close();
+    expect(got.messages).toEqual([
+      { role: "user", content: { type: "text", text: `Here is my profile from MyDrops. Keep it in mind for this conversation.\n\n${PROFILE.brief}` } },
+    ]);
+  });
+
+  it("says the profile is off, and nothing else, when the person turned it off", async () => {
+    const off = { ...PROFILE, status: "off", shared: false, brief: "", projects: [], themes: [], tools: [], languages: [] };
+    const client = await connect(testContext(fakeFetch({ status: 200, body: off }).fetch));
+    const got = await client.getPrompt({ name: "load_my_context" });
+    await client.close();
+    expect(got.messages).toEqual([
+      { role: "user", content: { type: "text", text: "I turned my MyDrops profile off, so there's nothing to load." } },
+    ]);
+  });
+});
