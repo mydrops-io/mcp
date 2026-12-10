@@ -104,6 +104,7 @@ const PROFILE_SAMPLE = {
   tools: [],
   languages: ["en"],
   taste: null,
+  skills: [{ id: "i1", role: "instruction", title: "How I like answers", description: "Short, with sources.", owner_reviewed: true }],
 };
 const page = (data: unknown[]) => ({ data, has_more: false, next_cursor: null });
 const CATEGORY = { slug: "design", name: "Design", description: "Screens and patterns.", count: 3 };
@@ -238,6 +239,18 @@ describe("every tool answers inside the contract's output schema", () => {
       expect(checked.success ? "fits" : checked.error.message).toBe("fits");
     });
   }
+});
+
+describe("delete_drops with restore", () => {
+  it("passes on merged and duplicate_of when a restored drop met another copy of itself", async () => {
+    const answer = { restored: [{ ...CARD, id: "d9" }, CARD], merged: [{ from: "d3", into: "d9" }], duplicate_of: { d1: "d7" } };
+    const client = await connect(testContext(fakeFetch({ status: 200, body: answer }).fetch));
+    await client.listTools();
+    const result = await call(client, "delete_drops", { ids: ["d3", "d1"], restore: true });
+    await client.close();
+    expect(result.isError ?? false).toBe(false);
+    expect(result.structuredContent).toEqual(answer);
+  });
 });
 
 // MyDrops can add a field to an answer before this package's contract names it (get_profile's

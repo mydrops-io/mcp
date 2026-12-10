@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 (10/12/2026)
+
+- `get_profile` lists the person's `skills`, instructions first: each with its `id`, `role`, `title`, `description` and `owner_reviewed`, listed even when the profile is off. Fetch one by id for its whole text.
+- `delete_drops` with `restore: true` says what became of a restored link or file the library had again: `merged` (`from` the restored id, `into` the copy, whose card is in `restored`) or `duplicate_of` (restored id to the other copy's id, when the workspace keeps duplicates).
+- A group's `list_drops` arguments (in `digest` and `list_drops` with `group_by`) can carry true or false, such as `by_me: true`.
+- A test holds every tool to this: a field MyDrops adds before this package's contract names it is left out of the answer, so an MCP client never rejects it.
+
 ## 0.6.0 (10/12/2026)
 
 - `get_profile`: who the person is and what they're working on, as a brief ready to put in context, with their projects, recent themes, tools and languages. The same brief is the resource `mydrops://profile` and the prompt `load_my_context` ("Load my context"), and `get_library` carries it too. When the person turned the profile off, `get_profile` answers `status: "off"` and `shared: false`, and the prompt says there's nothing to load.
