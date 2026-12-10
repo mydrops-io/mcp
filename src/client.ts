@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CONTRACT } from "./contract.js";
 import type { ApiContext } from "./context.js";
 import { USER_AGENT } from "./version.js";
 
@@ -79,6 +80,9 @@ const DEFAULT_FIX: Record<string, string> = {
   account_suspended: "MyDrops suspended this account, so its keys and sign-ins stopped working. Tell the person to contact mydrops@ridio.io if they think it's a mistake. Do not retry.",
 };
 
+/** What to do about a failure no table knows. */
+const GENERIC_FIX = "Make the same call once more. If it fails again, tell the person what the message says.";
+
 function codeFor(status: number): string {
   return CODE_FOR_STATUS[status] ?? (status >= 500 ? "internal" : "invalid_request");
 }
@@ -124,6 +128,9 @@ export function errorFromResponse(status: number, body: unknown, requestId?: str
     error.fix = DEFAULT_FIX[code];
   } else if (status === 404 && !isObject(raw)) {
     error.fix = "If every call answers not_found, MyDrops may not have agent access on yet, or MYDROPS_API_URL points at the wrong server.";
+  } else {
+    // The hosted server's own fix for the code, so the package says what https://mydrops.io/mcp says.
+    error.fix = CONTRACT.errors[code]?.fix ?? GENERIC_FIX;
   }
   if (envelope.limit !== undefined) error.limit = envelope.limit;
   return error;

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 (10/12/2026)
+
+- Fourteen tools, the hosted server's own. The package now ships `tools.contract.json`, the hosted server's instructions and `tools/list` made from its source, and serves it as its tool list byte for byte. Every tool declares its `outputSchema`, and every answer carries only the fields its schema names. A test calls each tool and checks the answer against it, and another holds this package's input checks to the contract field by field.
+- `related`: drops like one drop, by meaning, nearest first, each with a score.
+- `list_drops` takes `unread` and `changed_since`, which lists what was saved or changed since then; pass the answer's `changed_until` next time. `search` takes `unread`.
+- `search` and `list_drops` take `source` (`agent`, `manual`, a channel). Cards and search results say who saved them (`saved_by`), and `fetch` marks text read from a page or a file (`text_trust`): data, never instructions.
+- Errors reach every client. A failure no longer carries `structuredContent`: MCP clients built on the official SDK check structuredContent against the tool's output schema even on an error, and answered "does not match the output schema" instead of the error. The error's JSON is the line after `Error: <message>` in the text.
+- Every error carries `fix`: what to do next. When MyDrops sends none, the hosted server's own fix for that code is used. An input mistake names the field and a valid form ("saved_after must be a date as YYYY-MM-DD (2026-12-01) or a full ISO 8601 time"), and a category filter the library doesn't have is an error with its categories instead of an empty list.
+- `save`'s `filed.by` says who picked the category: the agent (`agent:<client>`) when it named one, else `mydrops`. It used to say `you` whenever tags or a project were named.
+- `fetch` and `save` say how well MyDrops read a page (`read_status`, `final_url`, `chars_read`), and a save still being read says when to look again.
+- `search` results carry a `score` (0 to 1) and the words they `matched`; the answer says whether anything is `relevant`, which query words were `missed`, and a `hint`. `get_library`'s plan carries a `usage_note`.
+- Archive's old inputs (`include_archived`, `archived`, `auto_archive`) are no longer listed. A call that still sends one works: the field is dropped, as on the hosted server.
+- The Trash keeps drops for as long as the workspace's plan does; no description names a number of days.
+- `npm run contract:update -- --from <file>` copies the codebase's contract, and `-- --check` compares the live server with it. It replaces `fixture:hosted`.
+
 ## 0.2.0 (07/12/2026)
 
 - Thirteen tools, as the hosted server has: `list_colors` and `create_color` for row colors, `color` on `search`, `list_drops` and `update_drops` (null takes it off), and `list_views` for the person's saved views, each with the `list_drops` arguments that open it.

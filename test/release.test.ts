@@ -43,8 +43,12 @@ describe("serverJsonProblems", () => {
 });
 
 describe("packProblems", () => {
-  it("passes the build, the README and the license", () => {
-    expect(packProblems(["package.json", "README.md", "LICENSE", "dist/index.js", "dist/server.js"])).toEqual([]);
+  it("passes the build, the tool contract, the README and the license", () => {
+    expect(packProblems(["package.json", "README.md", "LICENSE", "tools.contract.json", "dist/index.js", "dist/server.js"])).toEqual([]);
+  });
+
+  it("refuses a package without the tool contract, which the server lists its tools from", () => {
+    expect(packProblems(["package.json", "README.md", "LICENSE", "dist/index.js"])).toContain("tools.contract.json is missing");
   });
 
   it("refuses sources, tests, env files and a package without the server", () => {

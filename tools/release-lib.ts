@@ -37,7 +37,7 @@ export function packedFiles(json: string): string[] {
   return files.map((f) => f.path.replace(/\\/g, "/"));
 }
 
-const REQUIRED = ["package.json", "README.md", "LICENSE", "dist/index.js"];
+const REQUIRED = ["package.json", "README.md", "LICENSE", "tools.contract.json", "dist/index.js"];
 
 /** What is wrong with the list of files `npm pack` would publish. */
 export function packProblems(files: string[]): string[] {

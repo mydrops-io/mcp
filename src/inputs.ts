@@ -2,7 +2,7 @@ import { z } from "zod";
 import { SAVE_BATCH_MAX } from "./tools.js";
 
 /**
- * The thirteen tools' inputs, as the hosted server at https://mydrops.io/mcp declares them:
+ * The tools' inputs, as the hosted server at https://mydrops.io/mcp declares them:
  * the same fields, bounds, defaults and descriptions, and strict objects (an unknown key is
  * an invalid_request). test/hosted-parity.test.ts compares this package's tools/list with a
  * snapshot of the hosted server's, field by field, so the two cannot drift apart.
@@ -22,8 +22,17 @@ const colorFilter = z.union([z.string().trim().min(1).max(400), z.array(colorNam
 });
 const colorFilterText =
   "Row colors, any of them: a preset (red, orange, yellow, green, teal, blue, purple, pink, gray) or the library's own color by name or id (list_colors). One, comma-separated, or a list.";
+const sourceFilter = z.union([z.string().trim().min(1).max(200), z.array(z.string().trim().min(1).max(40)).min(1).max(14)], {
+  error: "must be a source, several comma-separated, or a list of 1 to 14 sources",
+});
+const sourceFilterText =
+  "Where drops came from, any of them: agent (saved by an AI agent), manual, upload, import, links (saved by the person in MyDrops), extension, or a channel (slack, email, telegram, kakao, whatsapp, messenger, teams, discord). One, comma-separated, or a list. Leave agent out to keep to what the person saved.";
 const ids = z.array(ref).min(1).max(100);
 const NOTE_MAX = 100_000;
+const unreadFilter = z
+  .boolean()
+  .optional()
+  .describe("true: only drops the person hasn't opened yet (get_library's totals.unread); false: only ones they have.");
 
 export const searchInput = z
   .object({
@@ -32,13 +41,11 @@ export const searchInput = z
     project: ref.optional().describe("A project id from get_library."),
     tag: tag.optional().describe("Only drops with this tag."),
     kind: kind.optional().describe("link, note, image or file."),
+    source: sourceFilter.optional().describe(sourceFilterText),
     color: colorFilter.optional().describe(colorFilterText),
     saved_after: dayInput.optional().describe(`Saved on or after: ${day}.`),
     saved_before: dayInput.optional().describe(`Saved before: ${day}.`),
-    include_archived: z
-      .boolean()
-      .optional()
-      .describe("Deprecated and ignored: Archive was removed, so search covers every drop. Removed in the next release."),
+    unread: unreadFilter,
     limit: z.number().int().min(1).max(25).default(10).describe("1 to 25 results (default 10)."),
   })
   .strict();
@@ -68,22 +75,32 @@ export const listDropsInput = z
       .max(40)
       .optional()
       .describe(
-        "Where a link points (x, youtube, instagram, github, web, …), or where a note or file came from (upload, email, slack, agent for one an agent saved, …).",
+        "Where a link points (x, youtube, instagram, github, web, …), or where a note or file came from (upload, email, slack, …). agent is everything an agent saved, links included.",
       ),
+    source: sourceFilter.optional().describe(sourceFilterText),
     favorite: z.boolean().optional(),
     color: colorFilter.optional().describe(colorFilterText),
-    archived: z
-      .boolean()
-      .optional()
-      .describe("Deprecated: Archive was removed. true lists none, false or unset lists every drop. Removed in the next release."),
     saved_after: dayInput.optional().describe(`Saved on or after: ${day}.`),
     saved_before: dayInput.optional().describe(`Saved before: ${day}.`),
+    unread: unreadFilter,
+    changed_since: dayInput
+      .optional()
+      .describe(
+        `Only drops saved or changed (content, title, note, filing) after this time: ${day}. Pass the last answer's changed_until to get what is new since then.`,
+      ),
     sort: z
       .enum(["saved_desc", "saved_asc", "updated_desc"])
       .default("saved_desc")
       .describe("saved_desc (default), saved_asc or updated_desc."),
     limit: z.number().int().min(1).max(50).default(20).describe("1 to 50 a page (default 20)."),
     cursor: z.string().trim().min(1).max(1000).optional().describe("next_cursor from the previous page, unchanged."),
+  })
+  .strict();
+
+export const relatedInput = z
+  .object({
+    id: ref.describe("The drop's id, from search or a list."),
+    limit: z.number().int().min(1).max(20).default(8).describe("1 to 20 drops (default 8)."),
   })
   .strict();
 
@@ -168,7 +185,6 @@ export const updateDropsInput = z
     add_to_project: ref.optional().describe("A project id to add them to."),
     remove_from_project: ref.optional().describe("A project id to take them out of."),
     favorite: z.boolean().optional(),
-    archived: z.boolean().optional().describe("Deprecated and ignored: Archive was removed. Removed in the next release."),
     pinned: z.boolean().optional(),
     color: colorName
       .nullable()
@@ -206,7 +222,6 @@ export const manageCategoriesInput = z
     slug: z.string().optional().describe("The category's slug (update, delete), from get_library."),
     name: z.string().optional().describe("Its name (create, update)."),
     description: z.string().optional().describe("What belongs in it: MyDrops reads this when it files drops."),
-    auto_archive: z.boolean().optional().describe("Deprecated and ignored: Archive was removed. Removed in the next release."),
   })
   .strict();
 
@@ -223,3 +238,40 @@ export const createColorInput = z
   .strict();
 
 export const listViewsInput = z.object({}).strict();
+
+/**
+ * Inputs an earlier release took and this one doesn't (Archive was removed), as on the hosted
+ * server: no schema lists them, and a call that still sends one isn't refused. The key is dropped
+ * before the strict check, so any other unknown key is still an invalid_request.
+ */
+const RETIRED_INPUTS: Readonly<Partial<Record<string, readonly string[]>>> = {
+  search: ["include_archived"],
+  list_drops: ["archived"],
+  update_drops: ["archived"],
+  manage_categories: ["auto_archive"],
+};
+
+/** A call's arguments without the retired keys of RETIRED_INPUTS. */
+export function withoutRetiredInputs(tool: string, raw: unknown): unknown {
+  const retired = RETIRED_INPUTS[tool];
+  if (!retired || typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+  return Object.fromEntries(Object.entries(raw).filter(([key]) => !retired.includes(key)));
+}
+
+/** Each tool's input, in the contract's order: what tools/call checks a call with. */
+export const TOOL_INPUTS: Readonly<Record<string, z.ZodObject>> = {
+  search: searchInput,
+  fetch: fetchInput,
+  list_drops: listDropsInput,
+  related: relatedInput,
+  get_library: getLibraryInput,
+  save: saveInput,
+  upload_file: uploadFileInput,
+  update_drops: updateDropsInput,
+  delete_drops: deleteDropsInput,
+  manage_projects: manageProjectsInput,
+  manage_categories: manageCategoriesInput,
+  list_colors: listColorsInput,
+  create_color: createColorInput,
+  list_views: listViewsInput,
+};

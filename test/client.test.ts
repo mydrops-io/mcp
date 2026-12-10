@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { apiRequest } from "../src/client.js";
+import { apiRequest, errorFromResponse } from "../src/client.js";
 import { contextFromEnv, DEFAULT_API_URL } from "../src/context.js";
 import { fakeFetch, testContext, TEST_BASE_URL } from "./helpers.js";
 
@@ -94,6 +95,7 @@ describe("error mapping", () => {
       retryable: false,
       request_id: "req_402",
       limit,
+      fix: expect.stringMatching(/Don't retry/) as string,
     });
   });
 
@@ -168,5 +170,28 @@ describe("error mapping", () => {
       });
     const res = await apiRequest(testContext(hang, { timeoutMs: 20 }), { method: "GET", path: "/library" });
     expect(res).toMatchObject({ ok: false, error: { code: "timeout", retryable: true } });
+  });
+});
+
+describe("a fix on every error", () => {
+  const contract = JSON.parse(readFileSync(new URL("../tools.contract.json", import.meta.url), "utf8")) as {
+    errors: Record<string, { status: number; fix: string }>;
+  };
+
+  it("for each code MyDrops can send, even when its answer carries no fix", () => {
+    for (const [code, { status }] of Object.entries(contract.errors)) {
+      const error = errorFromResponse(status, { error: { code, message: "Something." } });
+      expect(typeof error.fix, code).toBe("string");
+      expect(String(error.fix).length, code).toBeGreaterThan(20);
+    }
+  });
+
+  it("in the hosted server's words where this package has none of its own", () => {
+    const error = errorFromResponse(404, { error: { code: "not_found", message: "No such drop." } });
+    expect(error.fix).toBe(contract.errors.not_found!.fix);
+  });
+
+  it("for a code no table knows", () => {
+    expect(errorFromResponse(418, { error: { code: "teapot", message: "I'm a teapot." } }).fix).toMatch(/\w/);
   });
 });

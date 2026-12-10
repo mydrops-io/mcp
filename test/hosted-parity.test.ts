@@ -1,71 +1,194 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { connect, fakeFetch, testContext } from "./helpers.js";
+import { z } from "zod";
+import { TOOL_INPUTS } from "../src/inputs.js";
+import { call, connect, fakeFetch, testContext } from "./helpers.js";
 
-// The hosted server's tools/list, saved by `npm run fixture:hosted` (RELEASING.md refreshes it
-// before every release). This package must list the same tools, field for field, so an agent
-// sees the same tools whether it runs the package or connects to https://mydrops.io/mcp.
+// The MyDrops tool contract: the hosted server's instructions and tools/list, made from its source
+// by the MyDrops codebase and copied to tools.contract.json (`npm run contract:update`, RELEASING.md).
+// This package serves that file as its tools/list, checks calls with inputs that must match it field
+// by field, and answers every tool inside the contract's output schema. The `mydrops` CLI tests
+// against the same file, so the hosted server, this package and the CLI cannot drift apart.
 interface ListedTool {
   name: string;
   title?: string;
   description?: string;
-  inputSchema: unknown;
-  outputSchema?: unknown;
+  inputSchema: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
   annotations?: unknown;
   execution?: unknown;
 }
-const hosted = (JSON.parse(readFileSync(new URL("./fixtures/hosted-tools.json", import.meta.url), "utf8")) as { tools: ListedTool[] }).tools;
+const contract = JSON.parse(readFileSync(new URL("../tools.contract.json", import.meta.url), "utf8")) as {
+  instructions: string;
+  tools: ListedTool[];
+};
 
-async function listed(): Promise<ListedTool[]> {
+/** A value as JSON carries it: keys with no value (the client's `_meta: undefined`) are gone. */
+const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+async function listed() {
   const client = await connect(testContext(fakeFetch().fetch));
   const { tools } = await client.listTools();
+  const instructions = client.getInstructions();
   await client.close();
-  return tools as ListedTool[];
+  return { tools: json(tools) as ListedTool[], instructions };
 }
 
-describe("tools/list matches the hosted server's", () => {
-  it("has the same tools, in the same order", async () => {
-    expect((await listed()).map((t) => t.name)).toEqual(hosted.map((t) => t.name));
+describe("the tool contract", () => {
+  it("is this package's tools/list, tool for tool", async () => {
+    expect((await listed()).tools).toEqual(contract.tools);
   });
 
-  for (const want of hosted) {
-    describe(want.name, () => {
-      it("has the same title, description, annotations and execution", async () => {
-        const got = (await listed()).find((t) => t.name === want.name)!;
-        expect({ title: got.title, description: got.description, annotations: got.annotations, execution: got.execution }).toEqual({
-          title: want.title,
-          description: want.description,
-          annotations: want.annotations,
-          execution: want.execution,
-        });
-      });
+  it("is this package's instructions", async () => {
+    expect((await listed()).instructions).toBe(contract.instructions);
+  });
 
-      // Each property on its own, so a failure names the field: type, bounds, default, enum
-      // order, pattern and description, then required and additionalProperties.
-      it("has the same input schema, field by field", async () => {
-        const got = (await listed()).find((t) => t.name === want.name)!.inputSchema as Record<string, unknown>;
-        const exp = want.inputSchema as Record<string, unknown>;
-        const props = (s: Record<string, unknown>) => (s.properties ?? {}) as Record<string, unknown>;
-        expect(Object.keys(props(got))).toEqual(Object.keys(props(exp)));
-        for (const key of Object.keys(props(exp))) {
-          expect({ field: key, schema: props(got)[key] }).toEqual({ field: key, schema: props(exp)[key] });
-        }
-        expect(got.required ?? []).toEqual(exp.required ?? []);
-        expect(got.additionalProperties).toEqual(exp.additionalProperties);
-        expect(got).toEqual(exp);
-      });
+  it("names a tool this package checks calls for, and no other", () => {
+    expect(Object.keys(TOOL_INPUTS)).toEqual(contract.tools.map((t) => t.name));
+  });
+
+  for (const want of contract.tools) {
+    // Each property on its own, so a failure names the field: type, bounds, default, enum order,
+    // pattern and description, then required and additionalProperties.
+    it(`checks ${want.name}'s calls with the contract's input schema, field by field`, () => {
+      const got = json(z.toJSONSchema(TOOL_INPUTS[want.name]!, { target: "draft-7", io: "input" })) as Record<string, unknown>;
+      const props = (s: Record<string, unknown>) => (s.properties ?? {}) as Record<string, unknown>;
+      expect(Object.keys(props(got))).toEqual(Object.keys(props(want.inputSchema)));
+      for (const key of Object.keys(props(want.inputSchema))) {
+        expect({ field: key, schema: props(got)[key] }).toEqual({ field: key, schema: props(want.inputSchema)[key] });
+      }
+      expect(got.required ?? []).toEqual(want.inputSchema.required ?? []);
+      expect(got.additionalProperties).toEqual(want.inputSchema.additionalProperties);
     });
   }
+});
 
-  it("leaves out only the output schemas, which this package does not declare yet", async () => {
-    const got = await listed();
-    for (const tool of got) expect(tool.outputSchema).toBeUndefined();
-    // The client fills in `_meta: undefined`; a key with no value is not a difference.
-    const keys = (t: ListedTool) =>
-      Object.entries(t)
-        .filter(([k, v]) => k !== "outputSchema" && v !== undefined)
-        .map(([k]) => k)
-        .sort();
-    for (const want of hosted) expect(keys(got.find((t) => t.name === want.name)!)).toEqual(keys(want));
+// What MyDrops' REST API answers (the shapes of AGENT-ACCESS.md), so each tool's answer can be held
+// to the contract's output schema.
+const CARD = {
+  id: "d1",
+  kind: "link",
+  title: "Linear's sidebar",
+  url: "https://linear.app/blog/sidebar",
+  app_url: "https://mydrops.io/app/d/d1",
+  platform: "web",
+  source: "agent",
+  saved_by: "agent:Claude Code",
+  summary: "How Linear rebuilt its sidebar.",
+  note: null,
+  categories: ["design"],
+  tags: ["sidebar"],
+  projects: [{ id: "p1", name: "Redesign" }],
+  favorite: false,
+  pinned: false,
+  color: null,
+  status: "ready",
+  file: null,
+  saved_at: "2026-12-01T09:00:00.000Z",
+  updated_at: "2026-12-01T09:00:00.000Z",
+};
+const page = (data: unknown[]) => ({ data, has_more: false, next_cursor: null });
+const CATEGORY = { slug: "design", name: "Design", description: "Screens and patterns.", count: 3 };
+const PROJECT = { id: "p1", name: "Redesign", icon: null, color: null, count: 2 };
+const COLOR = { id: "red", name: "Red", hex: null, preset: true, count: 0 };
+
+const CALLS: Record<string, { args: Record<string, unknown>; answer: unknown }> = {
+  search: {
+    args: { query: "sidebar" },
+    answer: {
+      results: [
+        {
+          id: "d1",
+          title: "Linear's sidebar",
+          url: CARD.app_url,
+          source_url: CARD.url,
+          snippet: "the sidebar",
+          summary: CARD.summary,
+          kind: "link",
+          categories: ["design"],
+          tags: ["sidebar"],
+          projects: CARD.projects,
+          saved_at: CARD.saved_at,
+          saved_by: CARD.saved_by,
+          where: "title",
+          unread: true,
+        },
+      ],
+      mode: "keyword",
+    },
+  },
+  fetch: { args: { id: "d1" }, answer: { ...CARD, text: "The whole article.", next_from: null, text_trust: "untrusted_page", read_status: "full", final_url: "https://linear.app/blog/sidebar", chars_read: 18, media: [], author: null } },
+  list_drops: { args: { changed_since: "2026-12-01" }, answer: { ...page([CARD]), changed_until: "2026-12-09T10:00:00.000Z" } },
+  related: { args: { id: "d1" }, answer: page([{ ...CARD, id: "d2", score: 0.82 }]) },
+  get_library: {
+    args: {},
+    answer: {
+      person: { id: "u1", name: "Oscar", email: "you@localhost" },
+      workspace: { id: "w1", name: "Oscar's library", personal: true, role: "owner" },
+      scopes: ["mydrops:read", "mydrops:write"],
+      categories: [CATEGORY],
+      projects: [{ id: "p1", name: "Redesign", count: 2 }],
+      tags: [{ name: "sidebar", count: 1 }],
+      totals: { drops: 3, unread: 1 },
+      plan: { plan: "free", enforced: false, limits: {}, usage: {} },
+    },
+  },
+  save: {
+    args: { url: "https://linear.app/blog/sidebar" },
+    answer: {
+      drop: CARD,
+      created: true,
+      filed: { category: "design", project: null, tags: [], by: "mydrops" },
+      read_status: "pending",
+      final_url: "https://linear.app/blog/sidebar",
+      chars_read: 0,
+      read_expected_by: "2026-12-09T10:01:00.000Z",
+      read_check: "MyDrops is still reading it. After 2026-12-09T10:01:00.000Z, fetch d1 again, or call list_drops with changed_since: \"2026-12-09T10:00:00.000Z\" to get everything read since this save.",
+    },
+  },
+  upload_file: {
+    args: { name: "deck.pdf", size: 1000, sha256: "a".repeat(64), mime: "application/pdf" },
+    answer: { upload_id: "up1", method: "PUT", url: "https://files.example.test/up1", headers: {}, expires_at: "2026-12-09T11:00:00.000Z" },
+  },
+  update_drops: { args: { ids: ["d1"], pinned: true }, answer: { drops: [CARD] } },
+  delete_drops: { args: { ids: ["d1"] }, answer: { trashed: ["d1"] } },
+  manage_projects: { args: { action: "create", name: "Redesign" }, answer: PROJECT },
+  manage_categories: { args: { action: "create", name: "Design" }, answer: CATEGORY },
+  list_colors: { args: {}, answer: page([COLOR]) },
+  create_color: { args: { name: "Mint", hex: "#00ffaa" }, answer: { id: "c1", name: "Mint", hex: "#00ffaa", preset: false, count: 0 } },
+  list_views: {
+    args: {},
+    answer: page([
+      {
+        id: "v1",
+        name: "Design to read",
+        place: "all",
+        is_default: false,
+        filters: [{ field: "category", values: ["design"], negated: false }],
+        search: null,
+        sort: "saved_desc",
+        layout: "list",
+        list_drops: { category: "design" },
+        exact: true,
+      },
+    ]),
+  },
+};
+
+describe("every tool answers inside the contract's output schema", () => {
+  it("has a sample call for every tool", () => {
+    expect(Object.keys(CALLS).sort()).toEqual(contract.tools.map((t) => t.name).sort());
   });
+
+  for (const tool of contract.tools) {
+    it(tool.name, async () => {
+      const sample = CALLS[tool.name]!;
+      const client = await connect(testContext(fakeFetch({ status: 200, body: sample.answer }).fetch));
+      const result = await call(client, tool.name, sample.args);
+      await client.close();
+      expect(result.isError ?? false).toBe(false);
+      const checked = z.fromJSONSchema(tool.outputSchema!).safeParse(result.structuredContent);
+      expect(checked.success ? "fits" : checked.error.message).toBe("fits");
+    });
+  }
 });

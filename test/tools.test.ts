@@ -22,8 +22,8 @@ const card = (id: string, extra: Record<string, unknown> = {}) => ({
   tags: ["sidebar"],
   projects: [{ id: "p1", name: "Redesign" }],
   favorite: false,
-  archived: false,
   pinned: false,
+  color: null,
   status: "ready",
   file: null,
   saved_at: "2026-12-04T09:12:00Z",
@@ -78,7 +78,6 @@ describe("search", () => {
       kind: "link",
       saved_after: "2026-11-01",
       saved_before: "2026-11-30",
-      include_archived: "true",
       limit: "5",
     });
     expect(calls[0]!.body).toBeUndefined();
@@ -146,7 +145,7 @@ describe("fetch", () => {
     const metadata = (result.structuredContent as { metadata: Record<string, unknown> }).metadata;
     expect(metadata.file).toEqual(file);
     expect(metadata.download_url).toBe("https://files.example.test/signed");
-    expect(metadata).not.toHaveProperty("next_from");
+    expect(metadata.next_from).toBeNull();
   });
 
   it("still answers when the signed download link cannot be made", async () => {
@@ -178,7 +177,6 @@ describe("list_drops", () => {
       kind: "image",
       platform: "x",
       favorite: "true",
-      archived: "false",
       saved_after: "2026-01-01",
       saved_before: "2026-12-31",
       sort: "updated_desc",
@@ -187,6 +185,13 @@ describe("list_drops", () => {
     });
     expectReadHeaders(calls[0]!.headers);
     expect(result.structuredContent).toEqual({ drops: [card("d1")], has_more: true, next_cursor: "def" });
+  });
+
+  it("sends source, one or a list, as one comma-separated query value", async () => {
+    const { calls } = await run("list_drops", { source: ["agent", "kakao"] }, { body: { data: [], has_more: false, next_cursor: null } });
+    expect(calls[0]!.query).toMatchObject({ source: "agent,kakao" });
+    const one = await run("search", { query: "sidebar", source: "manual" }, { body: { results: [], mode: "keyword" } });
+    expect(one.calls[0]!.query).toMatchObject({ q: "sidebar", source: "manual" });
   });
 
   it("keeps the tool's own cap of 50 a page", async () => {
@@ -256,8 +261,8 @@ describe("save", () => {
     const { result, calls } = await run("save", { title: "Nothing to save" });
     expect(calls).toHaveLength(0);
     expect(result.isError).toBe(true);
-    expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request", retryable: false });
-    expect((result.structuredContent as { fix: string }).fix).toMatch(/url, text or upload_id/);
+    expect(textJson(result)).toMatchObject({ ok: false, code: "invalid_request", retryable: false });
+    expect((textJson(result) as { fix: string }).fix).toMatch(/url, text or upload_id/);
   });
 
   it("sends items in the body, each with its own idempotency key, and hands back results", async () => {
@@ -290,7 +295,7 @@ describe("save", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.body).toEqual({ url: "https://example.com", items: [{ text: "a" }] });
     expect(result.isError).toBe(true);
-    expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request" });
+    expect(textJson(result)).toMatchObject({ ok: false, code: "invalid_request" });
   });
 
   it("refuses more than 20 items before calling MyDrops", async () => {
@@ -332,7 +337,7 @@ describe("upload_file", () => {
     const { result, calls } = await run("upload_file", { name: "talk.mov", size: 64 * 1024 * 1024 + 1, sha256, mime: "video/quicktime" });
     expect(result.isError).toBe(true);
     expect(calls).toHaveLength(0);
-    const error = result.structuredContent as { code: string; fix: string };
+    const error = textJson(result) as { code: string; fix: string };
     expect(error.code).toBe("invalid_request");
     expect(error.fix).toMatch(/\/uploads.*\/parts.*\/complete/);
     expect(error.fix).toMatch(/npx mydrops/);
@@ -357,7 +362,7 @@ describe("update_drops", () => {
     expect(calls[0]!.path).toBe("/drops/bulk");
     expect(calls[0]!.body).toEqual({
       ids: ["d1", "d2"],
-      patch: { categories: ["design"], add_tags: ["ux"], remove_tags: ["old"], add_to_project: "p1", remove_from_project: "p2", favorite: true, archived: false, pinned: true },
+      patch: { categories: ["design"], add_tags: ["ux"], remove_tags: ["old"], add_to_project: "p1", remove_from_project: "p2", favorite: true, pinned: true },
     });
     expectWriteHeaders(calls[0]!.headers, "key-0001");
     expect(result.structuredContent).toEqual({ drops: [card("d1"), card("d2")] });
@@ -376,13 +381,13 @@ describe("update_drops", () => {
   it("refuses a title for more than one drop before calling MyDrops", async () => {
     const { result, calls } = await run("update_drops", { ids: ["d1", "d2"], title: "Same title" });
     expect(calls).toHaveLength(0);
-    expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request" });
+    expect(textJson(result)).toMatchObject({ ok: false, code: "invalid_request" });
   });
 
   it("refuses an update with nothing to change", async () => {
     const { result, calls } = await run("update_drops", { ids: ["d1"] });
     expect(calls).toHaveLength(0);
-    expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request" });
+    expect(textJson(result)).toMatchObject({ ok: false, code: "invalid_request" });
   });
 
   it("refuses more than 100 ids", async () => {
@@ -421,7 +426,7 @@ describe("delete_drops", () => {
     );
     expect(calls).toHaveLength(1);
     expect(result.isError).toBe(true);
-    expect(result.structuredContent).toMatchObject({ ok: false, code: "rate_limited", retryable: true });
+    expect(textJson(result)).toMatchObject({ ok: false, code: "rate_limited", retryable: true });
   });
 
   it("refuses more than 100 ids", async () => {
@@ -465,7 +470,7 @@ describe("manage_projects", () => {
     for (const args of [{ action: "create" }, { action: "rename", name: "X" }, { action: "delete" }]) {
       const { result, calls } = await run("manage_projects", args);
       expect(calls).toHaveLength(0);
-      expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request" });
+      expect(textJson(result)).toMatchObject({ ok: false, code: "invalid_request" });
       await client?.close();
     }
   });
@@ -473,7 +478,7 @@ describe("manage_projects", () => {
 
 describe("manage_categories", () => {
   it("creates with POST /categories", async () => {
-    const category = { slug: "research", name: "Research", description: "Papers and reports", auto_archive: false, count: 0 };
+    const category = { slug: "research", name: "Research", description: "Papers and reports", count: 0 };
     const { result, calls } = await run(
       "manage_categories",
       { action: "create", name: "Research", description: "Papers and reports", auto_archive: false },
@@ -481,17 +486,17 @@ describe("manage_categories", () => {
     );
     expect(calls[0]!.method).toBe("POST");
     expect(calls[0]!.path).toBe("/categories");
-    expect(calls[0]!.body).toEqual({ name: "Research", description: "Papers and reports", auto_archive: false });
+    expect(calls[0]!.body).toEqual({ name: "Research", description: "Papers and reports" });
     expectWriteHeaders(calls[0]!.headers, "key-0001");
     expect(result.structuredContent).toEqual({ category });
   });
 
   it("updates with PATCH /categories/:slug", async () => {
-    const category = { slug: "research", name: "Research", description: "Papers", auto_archive: true, count: 3 };
+    const category = { slug: "research", name: "Research", description: "Papers", count: 3 };
     const { result, calls } = await run("manage_categories", { action: "update", slug: "research", description: "Papers", auto_archive: true }, { body: { category } });
     expect(calls[0]!.method).toBe("PATCH");
     expect(calls[0]!.path).toBe("/categories/research");
-    expect(calls[0]!.body).toEqual({ description: "Papers", auto_archive: true });
+    expect(calls[0]!.body).toEqual({ description: "Papers" });
     expect(result.structuredContent).toEqual({ category });
   });
 
@@ -506,7 +511,7 @@ describe("manage_categories", () => {
     for (const args of [{ action: "update", name: "X" }, { action: "delete" }, { action: "update", slug: "research" }, { action: "create" }]) {
       const { result, calls } = await run("manage_categories", args);
       expect(calls).toHaveLength(0);
-      expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request" });
+      expect(textJson(result)).toMatchObject({ ok: false, code: "invalid_request" });
       await client?.close();
     }
   });
@@ -538,7 +543,7 @@ describe("colors", () => {
   it("create_color refuses a hex that is not #rrggbb before calling MyDrops", async () => {
     const { result, calls } = await run("create_color", { name: "Teal-ish", hex: "teal" });
     expect(calls).toHaveLength(0);
-    expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request" });
+    expect(textJson(result)).toMatchObject({ ok: false, code: "invalid_request" });
   });
 
   it("search and list_drops send color, a list as one comma-separated value", async () => {

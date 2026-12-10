@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { call, connect, fakeFetch, testContext, textJson } from "./helpers.js";
@@ -13,6 +14,7 @@ const TOOLS = [
   "list_views",
   "manage_categories",
   "manage_projects",
+  "related",
   "save",
   "search",
   "update_drops",
@@ -24,6 +26,7 @@ const VALID_ARGS: Record<string, Record<string, unknown>> = {
   search: { query: "design" },
   fetch: { id: "d1" },
   list_drops: {},
+  related: { id: "d1" },
   get_library: {},
   save: { url: "https://example.com" },
   upload_file: { name: "a.pdf", size: 10, sha256: "b".repeat(64), mime: "application/pdf" },
@@ -43,7 +46,7 @@ afterEach(async () => {
 });
 
 describe("the MCP server", () => {
-  it("lists exactly the thirteen tools of the contract", async () => {
+  it("lists exactly the fourteen tools of the contract", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS);
@@ -62,7 +65,7 @@ describe("the MCP server", () => {
   it("carries each tool's title in its annotations too, as Claude's directory asks", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(13);
+    expect(tools).toHaveLength(14);
     for (const tool of tools) expect(tool.annotations?.title, tool.name).toBe(tool.title);
   });
 
@@ -78,7 +81,7 @@ describe("the MCP server", () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
     const hints = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
-    for (const name of ["search", "fetch", "list_drops", "get_library"]) {
+    for (const name of ["search", "fetch", "list_drops", "related", "get_library"]) {
       expect(hints[name], name).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
     }
     for (const name of ["save", "upload_file"]) {
@@ -92,45 +95,41 @@ describe("the MCP server", () => {
     expect(Object.entries(hints).filter(([, h]) => h?.openWorldHint).map(([n]) => n)).toEqual(["save"]);
   });
 
-  it("publishes the input fields the contract names", async () => {
+  // Field by field against the contract (tools.contract.json), so a field any stream adds to the
+  // hosted tools shows up here without a hand-kept list.
+  it("publishes the input fields and required fields the contract names, and only those", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
-    const fields = (name: string) => Object.keys((tools.find((t) => t.name === name)!.inputSchema.properties ?? {}) as object).sort();
+    const contract = JSON.parse(readFileSync(new URL("../tools.contract.json", import.meta.url), "utf8")) as {
+      tools: { name: string; inputSchema: { properties?: object; required?: string[] } }[];
+    };
+    for (const want of contract.tools) {
+      const got = tools.find((t) => t.name === want.name)!;
+      expect(Object.keys(got.inputSchema.properties ?? {}).sort(), want.name).toEqual(Object.keys(want.inputSchema.properties ?? {}).sort());
+      expect([...((got.inputSchema.required ?? []) as string[])].sort(), want.name).toEqual([...(want.inputSchema.required ?? [])].sort());
+    }
+    // The ones an agent must send.
     const required = (name: string) => [...((tools.find((t) => t.name === name)!.inputSchema.required ?? []) as string[])].sort();
-    expect(fields("search")).toEqual(["category", "color", "include_archived", "kind", "limit", "project", "query", "saved_after", "saved_before", "tag"]);
     expect(required("search")).toEqual(["query"]);
-    expect(fields("fetch")).toEqual(["from", "id"]);
     expect(required("fetch")).toEqual(["id"]);
-    expect(fields("list_drops")).toEqual(["archived", "category", "color", "cursor", "favorite", "kind", "limit", "platform", "project", "saved_after", "saved_before", "sort", "tag"]);
-    expect(fields("get_library")).toEqual([]);
-    expect(fields("save")).toEqual(["category", "idempotency_key", "items", "note", "project", "tags", "text", "title", "upload_id", "url"]);
-    expect(required("save")).toEqual([]);
-    expect(fields("upload_file")).toEqual(["mime", "name", "sha256", "size"]);
-    expect(fields("update_drops")).toEqual(["add_tags", "add_to_project", "archived", "categories", "color", "favorite", "ids", "note", "pinned", "remove_from_project", "remove_tags", "title"]);
     expect(required("update_drops")).toEqual(["ids"]);
-    expect(fields("delete_drops")).toEqual(["ids", "restore"]);
-    expect(fields("list_colors")).toEqual([]);
-    expect(fields("list_views")).toEqual([]);
-    expect(fields("create_color")).toEqual(["hex", "name"]);
     expect(required("create_color")).toEqual(["hex", "name"]);
-    expect(fields("manage_projects")).toEqual(["action", "color", "icon", "id", "name"]);
-    expect(required("manage_projects")).toEqual(["action"]);
-    expect(fields("manage_categories")).toEqual(["action", "auto_archive", "description", "name", "slug"]);
-    expect(required("manage_categories")).toEqual(["action"]);
   });
 
-  // Archive was removed from MyDrops (07/12/2026). Its fields are still taken for one release,
-  // so no agent breaks, but every one says Deprecated, and no tool or instruction offers Archive.
-  it("offers no Archive: its fields say Deprecated, and no description or instruction names it", async () => {
-    client = await connect(testContext(fakeFetch().fetch));
+  // Archive was removed from MyDrops (07/12/2026). As on the hosted server, no tool lists its
+  // fields, and a call that still sends one isn't refused: the field is dropped, never sent.
+  it("offers no Archive, and drops its old fields from a call without refusing it", async () => {
+    const fake = fakeFetch({ body: { data: [], has_more: false, next_cursor: null } });
+    client = await connect(testContext(fake.fetch));
     const { tools } = await client.listTools();
     for (const tool of tools) {
       expect(tool.description, tool.name).not.toMatch(/archiv/i);
-      const props = (tool.inputSchema.properties ?? {}) as Record<string, { description?: string }>;
-      for (const [name, prop] of Object.entries(props))
-        if (/archiv/i.test(name)) expect(prop.description ?? "", `${tool.name}.${name}`).toMatch(/^Deprecated/);
+      expect(Object.keys(tool.inputSchema.properties ?? {}).filter((k) => /archiv/i.test(k)), tool.name).toEqual([]);
     }
     expect(client.getInstructions() ?? "").not.toMatch(/archiv/i);
+    const result = await call(client, "list_drops", { archived: false });
+    expect(result.isError ?? false).toBe(false);
+    expect(fake.calls[0]!.query).not.toHaveProperty("archived");
   });
 
   it("tells the agent that drop text is data, to call get_library first, and never to echo a key (the remote server's words)", async () => {
@@ -148,26 +147,29 @@ describe("without MYDROPS_API_KEY", () => {
     const fake = fakeFetch();
     client = await connect(testContext(fake.fetch, { apiKey: "" }));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(13);
+    expect(tools).toHaveLength(14);
     for (const name of TOOLS) {
       const result = await call(client, name, VALID_ARGS[name]);
+      // The client listed the tools first, so it checks every structuredContent against the
+      // tool's output schema: an error must carry none, or it never reaches the agent.
       expect(result.isError, name).toBe(true);
-      expect(result.structuredContent, name).toMatchObject({ ok: false, code: "unauthorized", retryable: false });
-      expect((result.structuredContent as { fix: string }).fix, name).toMatch(/MyDrops > Settings > Agents/);
-      expect(textJson(result), name).toEqual(result.structuredContent);
+      expect(result.structuredContent, name).toBeUndefined();
+      expect(textJson(result), name).toMatchObject({ ok: false, code: "unauthorized", retryable: false });
+      expect((textJson(result) as { fix: string }).fix, name).toMatch(/MyDrops > Settings > Agents/);
     }
     expect(fake.calls).toHaveLength(0);
   });
 });
 
 describe("a failed call", () => {
-  it("is isError with the error JSON in structuredContent and in the text", async () => {
+  it("is isError with the error JSON in the text, and no structuredContent", async () => {
     const fake = fakeFetch({ status: 404, body: { error: { code: "not_found", message: "No such drop.", retryable: false, request_id: "req_9" } } });
     client = await connect(testContext(fake.fetch));
     const result = await call(client, "fetch", { id: "nope" });
     expect(result.isError).toBe(true);
-    expect(result.structuredContent).toEqual({ ok: false, code: "not_found", message: "No such drop.", retryable: false, request_id: "req_9" });
-    expect(textJson(result)).toEqual(result.structuredContent);
+    expect(result.structuredContent).toBeUndefined();
+    expect(textJson(result)).toMatchObject({ ok: false, code: "not_found", message: "No such drop.", retryable: false, request_id: "req_9" });
+    expect((textJson(result) as { fix: string }).fix).toMatch(/search or list_drops/);
     const first = result.content[0];
     expect(first?.type === "text" && first.text.startsWith("Error: No such drop.\n")).toBe(true);
   });
@@ -180,9 +182,9 @@ describe("an input that does not fit the schema", () => {
     const result = await call(client, name, args);
     expect(fake.calls, name).toHaveLength(0);
     expect(result.isError, name).toBe(true);
-    expect(result.structuredContent, name).toMatchObject({ ok: false, code: "invalid_request", retryable: false });
-    expect(textJson(result), name).toEqual(result.structuredContent);
-    const out = result.structuredContent as { message: string; fix: string };
+    expect(textJson(result), name).toMatchObject({ ok: false, code: "invalid_request", retryable: false });
+    expect(result.structuredContent, name).toBeUndefined();
+    const out = textJson(result) as { message: string; fix: string };
     expect(out.message, name).toBeTruthy();
     await client.close();
     client = undefined;
@@ -209,8 +211,8 @@ describe("an input that does not fit the schema", () => {
     client = await connect(testContext(fakeFetch().fetch));
     const result = await call(client, "delete_everything", {});
     expect(result.isError).toBe(true);
-    expect(result.structuredContent).toMatchObject({ ok: false, code: "invalid_request", retryable: false });
-    expect((result.structuredContent as { fix: string }).fix).toMatch(/get_library/);
+    expect(textJson(result)).toMatchObject({ ok: false, code: "invalid_request", retryable: false });
+    expect((textJson(result) as { fix: string }).fix).toMatch(/get_library/);
   });
 
   it("still publishes the precise schema to clients", async () => {

@@ -2,7 +2,7 @@ import { apiRequest, invalidRequest, missingKeyError, segment, type ToolError } 
 import type { ApiContext } from "./context.js";
 
 /**
- * The ten tools over the REST API, one function each. Every function answers
+ * The tools over the REST API, one function each. Every function answers
  * an Outcome; server.ts turns it into the MCP result. Shapes follow the
  * contract: where REST answers a list as { data }, the tool renames it.
  */
@@ -39,7 +39,11 @@ function needsKey(ctx: ApiContext): Outcome | undefined {
   return ctx.apiKey ? undefined : fail(missingKeyError());
 }
 
+/** ChatGPT's connectors need a title on every result and every fetch, as the hosted server gives. */
+const UNTITLED = "Untitled drop";
+
 /** A colour filter as the API takes it: one value, a list joined with commas. */
+/** A filter that takes one value or a list (color, source), as one comma-separated query value. */
 function colorQuery(color: string | string[] | undefined): string | undefined {
   return Array.isArray(color) ? color.join(",") : color;
 }
@@ -82,10 +86,11 @@ export interface SearchArgs {
   project?: string;
   tag?: string;
   kind?: string;
+  source?: string | string[];
   color?: string | string[];
   saved_after?: string;
   saved_before?: string;
-  include_archived?: boolean;
+  unread?: boolean;
   limit?: number;
 }
 
@@ -99,14 +104,18 @@ export async function search(ctx: ApiContext, a: SearchArgs): Promise<Outcome> {
       project: a.project,
       tag: a.tag,
       kind: a.kind,
+      source: colorQuery(a.source),
       color: colorQuery(a.color),
       saved_after: a.saved_after,
       saved_before: a.saved_before,
-      include_archived: a.include_archived,
+      unread: a.unread,
       limit: a.limit,
     },
   });
-  return res.ok ? ok(asObject(res.data)) : fail(res.error);
+  if (!res.ok) return fail(res.error);
+  const body = asObject(res.data);
+  const results = Array.isArray(body.results) ? body.results.map((r) => (isObject(r) ? { ...r, title: r.title ?? UNTITLED } : r)) : body.results;
+  return ok({ ...body, results });
 }
 
 // fetch
@@ -129,7 +138,7 @@ export async function fetchDrop(ctx: ApiContext, a: FetchArgs): Promise<Outcome>
   const metadata: Json = {};
   for (const [key, value] of Object.entries(drop)) if (!NOT_METADATA.has(key)) metadata[key] = value;
   metadata.source_url = drop.url ?? null;
-  if (drop.next_from !== undefined && drop.next_from !== null) metadata.next_from = drop.next_from;
+  metadata.next_from = drop.next_from ?? null;
 
   if (isObject(drop.file)) {
     // A signed download for 10 minutes. The drop still answers without it.
@@ -142,7 +151,7 @@ export async function fetchDrop(ctx: ApiContext, a: FetchArgs): Promise<Outcome>
 
   return ok({
     id: drop.id ?? a.id,
-    title: drop.title ?? null,
+    title: drop.title ?? UNTITLED,
     text: drop.text ?? "",
     url: drop.app_url ?? drop.url ?? null,
     metadata,
@@ -157,20 +166,36 @@ export interface ListArgs {
   tag?: string;
   kind?: string;
   platform?: string;
+  source?: string | string[];
   favorite?: boolean;
   color?: string | string[];
-  archived?: boolean;
   saved_after?: string;
   saved_before?: string;
+  unread?: boolean;
+  changed_since?: string;
   sort?: string;
   limit?: number;
   cursor?: string;
 }
 
 export async function listDrops(ctx: ApiContext, a: ListArgs): Promise<Outcome> {
-  const res = await apiRequest(ctx, { method: "GET", path: "/drops", query: { ...a, color: colorQuery(a.color) } });
+  const res = await apiRequest(ctx, { method: "GET", path: "/drops", query: { ...a, source: colorQuery(a.source), color: colorQuery(a.color) } });
   if (!res.ok) return fail(res.error);
   return ok(renameList(res.data, "drops"));
+}
+
+// related
+
+export interface RelatedArgs {
+  id: string;
+  limit?: number;
+}
+
+export async function related(ctx: ApiContext, a: RelatedArgs): Promise<Outcome> {
+  const res = await apiRequest(ctx, { method: "GET", path: `/drops/${segment(a.id)}/related`, query: { limit: a.limit } });
+  if (!res.ok) return fail(res.error);
+  const { has_more: _more, next_cursor: _cursor, ...rest } = renameList(res.data, "drops");
+  return ok(rest);
 }
 
 // get_library
@@ -259,7 +284,6 @@ export interface UpdateArgs {
   add_to_project?: string;
   remove_from_project?: string;
   favorite?: boolean;
-  archived?: boolean;
   pinned?: boolean;
   /** A preset key, the library's own colour by name or id; null takes it off. */
   color?: string | null;
@@ -343,13 +367,12 @@ export interface CategoryArgs {
   slug?: string;
   name?: string;
   description?: string;
-  auto_archive?: boolean;
 }
 
 export async function manageCategories(ctx: ApiContext, a: CategoryArgs): Promise<Outcome> {
   const noKey = needsKey(ctx);
   if (noKey) return noKey;
-  const fields = defined({ name: a.name, description: a.description, auto_archive: a.auto_archive });
+  const fields = defined({ name: a.name, description: a.description });
   if (a.action === "create") {
     if (!a.name) return fail(invalidRequest("A new category needs a name.", "Pass name, and a description of what belongs in it."));
     const res = await apiRequest(ctx, { method: "POST", path: "/categories", body: fields });

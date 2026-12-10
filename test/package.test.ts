@@ -58,7 +58,7 @@ describe("npm package", () => {
     expect(pkg.name).toBe("mydrops-mcp");
     expect(pkg.type).toBe("module");
     expect(pkg.bin).toEqual({ "mydrops-mcp": "dist/index.js" });
-    expect(pkg.files).toEqual(["dist"]);
+    expect(pkg.files).toEqual(["dist", "tools.contract.json"]);
     expect(read("src/index.ts").startsWith("#!/usr/bin/env node\n")).toBe(true);
   });
 
@@ -181,6 +181,7 @@ describe("the package that npm gets", () => {
     const files = packedFiles(json);
     expect(packProblems(files)).toEqual([]);
     expect(files).toContain("dist/index.js");
+    expect(files).toContain("tools.contract.json");
     // npm pack takes several seconds on a busy machine.
   }, 30_000);
 });
