@@ -59,6 +59,13 @@ export const fetchInput = z
       .min(0)
       .optional()
       .describe("metadata.next_from from the previous fetch of this drop, unchanged, to read on."),
+    revision: z.number().int().min(1).optional().describe("Read this revision (from history) instead of the latest."),
+    raw: z
+      .boolean()
+      .optional()
+      .describe(
+        "true: the exact text to edit (a note's body or a text file's contents), whole in one answer (up to 1 MB; next_from is null), secrets as [hidden: … #n] masks, with metadata.sha256 and metadata.chars. Fetch with raw before edit_drop.",
+      ),
   })
   .strict();
 
@@ -164,6 +171,21 @@ const saveFields = {
     .describe(
       "For a link already saved: return (default) answers that drop and adds the project and tags; update also replaces its title and note (applied.replaced lists what was; empty until drops keep revisions); new keeps text and note as a new note holding the link.",
     ),
+  replaces: ref
+    .optional()
+    .describe("A drop's id: text (or title) becomes a new revision of it instead of a second drop. Answers created false, revision and replaced."),
+  base_revision: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("With replaces: the revision you read; a stale one answers conflict. Left out, the current one."),
+  base_sha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional()
+    .describe("Required with replaces and text: metadata.sha256 from fetch with raw: true."),
+  allow_shrink: z.boolean().optional().describe("With replaces: true if you mean to cut a long text to under half its length."),
 };
 
 export const saveInput = z
@@ -262,6 +284,71 @@ export const createColorInput = z
 
 export const listViewsInput = z.object({}).strict();
 
+const commitMessage = (what: string) => z.string().min(1).max(200).optional().describe(what);
+
+export const editDropInput = z
+  .object({
+    id: ref.describe("The drop's id."),
+    base_revision: z.number().int().min(1).describe("metadata.revision from the fetch you edited: a stale one answers conflict."),
+    edits: z
+      .array(z.object({ old_text: z.string().min(1).max(1_048_576), new_text: z.string().max(1_048_576) }))
+      .min(1)
+      .max(50)
+      .optional()
+      .describe(
+        "The usual way: [{ old_text, new_text }], applied in order to the raw text. Each old_text must occur exactly once (copy it from the raw fetch, masks included); one that doesn't refuses the call and changes nothing.",
+      ),
+    text: z
+      .string()
+      .max(1_048_576)
+      .optional()
+      .describe(
+        "Instead of edits: the whole new text, from fetch with raw: true, with base_sha256. Keep each [hidden: … #n] mask as it is, or delete it to remove that secret.",
+      ),
+    base_sha256: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional()
+      .describe(
+        "Required with text: metadata.sha256 from the raw fetch (or sha256 from your last edit's answer), so a part of the text can't replace the whole.",
+      ),
+    allow_shrink: z
+      .boolean()
+      .optional()
+      .describe("true if you mean to cut a text of 1,000 characters or more to under half its length; otherwise that is refused."),
+    title: z.string().max(500).nullable().optional().describe("A new title; null clears it."),
+    message: commitMessage("What changed and why, like a commit message (up to 200 characters)."),
+    idempotency_key: z
+      .string()
+      .min(8)
+      .max(255)
+      .optional()
+      .describe("8 to 255 characters: the same key and inputs within 24 hours answer the first edit again."),
+  })
+  .strict();
+
+export const historyInput = z
+  .object({
+    id: ref.describe("The drop's id."),
+    limit: z.number().int().min(1).max(50).default(20).describe("1 to 50 a page (default 20)."),
+    cursor: z.string().min(1).max(40).optional().describe("next_cursor from the previous page, unchanged."),
+  })
+  .strict();
+
+export const restoreRevisionInput = z
+  .object({
+    id: ref.describe("The drop's id."),
+    revision: z.number().int().min(1).describe("The revision to bring back, from history."),
+    base_revision: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe("The drop's revision you read; a stale one answers conflict. Left out, the current one."),
+    message: commitMessage("Why, like a commit message (up to 200 characters)."),
+  })
+  .strict();
+
 /**
  * Inputs an earlier release took and this one doesn't (Archive was removed), as on the hosted
  * server: no schema lists them, and a call that still sends one isn't refused. The key is dropped
@@ -298,4 +385,7 @@ export const TOOL_INPUTS: Readonly<Record<string, z.ZodObject>> = {
   list_colors: listColorsInput,
   create_color: createColorInput,
   list_views: listViewsInput,
+  edit_drop: editDropInput,
+  history: historyInput,
+  restore_revision: restoreRevisionInput,
 };

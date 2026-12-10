@@ -86,6 +86,8 @@ const CARD = {
   file: null,
   saved_at: "2026-12-01T09:00:00.000Z",
   updated_at: "2026-12-01T09:00:00.000Z",
+  revision: 1,
+  updated_by: "agent:Claude Code",
 };
 const page = (data: unknown[]) => ({ data, has_more: false, next_cursor: null });
 const CATEGORY = { slug: "design", name: "Design", description: "Screens and patterns.", count: 3 };
@@ -170,6 +172,18 @@ const CALLS: Record<string, { args: Record<string, unknown>; answer: unknown }> 
   manage_categories: { args: { action: "create", name: "Design" }, answer: CATEGORY },
   list_colors: { args: {}, answer: page([COLOR]) },
   create_color: { args: { name: "Mint", hex: "#00ffaa" }, answer: { id: "c1", name: "Mint", hex: "#00ffaa", preset: false, count: 0 } },
+  edit_drop: {
+    args: { id: "d1", base_revision: 1, text: "The whole article, tightened.", message: "Tighten" },
+    answer: { drop: { ...CARD, revision: 2 }, revision: 2, previous_revision: 1 },
+  },
+  history: {
+    args: { id: "d1" },
+    answer: page([{ revision: 2, at: "2026-12-09T10:00:00.000Z", by: "agent:Claude Code", by_name: "Claude Code", message: "Tighten", changed: ["text"] }]),
+  },
+  restore_revision: {
+    args: { id: "d1", revision: 1 },
+    answer: { drop: { ...CARD, revision: 3 }, revision: 3, restored_from: 1 },
+  },
   list_views: {
     args: {},
     answer: page([
@@ -206,3 +220,4 @@ describe("every tool answers inside the contract's output schema", () => {
     });
   }
 });
+

@@ -16,7 +16,7 @@
 
 MyDrops keeps the links, posts and files you save from Slack, Telegram, Discord, KakaoTalk, email and your phone, and finds them when you ask.
 
-This server gives your agent fifteen tools to search your drops, read them in full, and save new ones, filed into a category and the project you name. MyDrops hosts it at `https://mydrops.io/mcp`, where you sign in with your MyDrops account. This package runs the same tools on your computer, with an API key.
+This server gives your agent eighteen tools to search your drops, read them in full, and save new ones, filed into a category and the project you name. MyDrops hosts it at `https://mydrops.io/mcp`, where you sign in with your MyDrops account. This package runs the same tools on your computer, with an API key.
 
 ## What you can ask
 
@@ -241,7 +241,7 @@ Installing it is optional: `npx -y mydrops-mcp` fetches it on first run. Without
 
 ## Tools
 
-The same fifteen tools, with the same inputs and outputs, as the hosted server: this package serves the hosted server's own tool list (`tools.contract.json`), and its tests hold every input and answer to it.
+The same eighteen tools, with the same inputs and outputs, as the hosted server: this package serves the hosted server's own tool list (`tools.contract.json`), and its tests hold every input and answer to it.
 
 | Tool | What it does |
 | --- | --- |
@@ -260,6 +260,9 @@ The same fifteen tools, with the same inputs and outputs, as the hosted server: 
 | `manage_categories` | Creates, renames, describes or deletes a category. Its drops move to Other. |
 | `list_colors` | Lists the row colors drops can wear: the nine presets and the library's own. |
 | `create_color` | Makes a row color of the library's own, by name and hex. |
+| `edit_drop` | Changes a note's body, a text file's contents or a title against the revision you read; a drop that changed since answers `conflict`. Fetch with `raw: true` first. |
+| `history` | Lists a drop's revisions, newest first: who changed it, when, why and what. |
+| `restore_revision` | Brings an earlier revision back as a new one; nothing is lost. |
 
 Every result carries its JSON in `structuredContent` and the same JSON as text. A failure has `isError: true` and its text is `Error: <message>`, then on the next line `{ ok: false, code, message, retryable, fix }` (and `limit` for a plan limit). `fix` says what to do next. A failure carries no `structuredContent`, because MCP clients check it against the tool's output schema. Retry only when `retryable` is true. The tools, their words and their errors are the same as the remote server's at `https://mydrops.io/mcp`.
 

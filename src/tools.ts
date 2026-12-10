@@ -123,13 +123,15 @@ export async function search(ctx: ApiContext, a: SearchArgs): Promise<Outcome> {
 export interface FetchArgs {
   id: string;
   from?: number;
+  revision?: number;
+  raw?: boolean;
 }
 
 /** Card fields that are not metadata: they are the result's own fields, or renamed. */
 const NOT_METADATA = new Set(["id", "title", "text", "url", "app_url", "next_from"]);
 
 export async function fetchDrop(ctx: ApiContext, a: FetchArgs): Promise<Outcome> {
-  const res = await apiRequest(ctx, { method: "GET", path: `/drops/${segment(a.id)}`, query: { from: a.from } });
+  const res = await apiRequest(ctx, { method: "GET", path: `/drops/${segment(a.id)}`, query: { from: a.from, revision: a.revision, raw: a.raw } });
   if (!res.ok) return fail(res.error);
   const drop = asObject(res.data);
   // Already in the tool's shape: hand it back.
@@ -218,6 +220,8 @@ export interface SaveItem {
   upload_id?: string;
   idempotency_key?: string;
   if_exists?: "return" | "update" | "new";
+  replaces?: string;
+  base_revision?: number;
 }
 
 export interface SaveArgs extends SaveItem {
@@ -391,6 +395,61 @@ export async function manageCategories(ctx: ApiContext, a: CategoryArgs): Promis
   return ok({ deleted: a.slug, moved_to: typeof body.moved_to === "string" ? body.moved_to : "other" });
 }
 
+// edit_drop, history and restore_revision: a drop's revisions
+
+export interface EditArgs {
+  id: string;
+  base_revision: number;
+  edits?: { old_text: string; new_text: string }[];
+  text?: string;
+  base_sha256?: string;
+  allow_shrink?: boolean;
+  /** null clears it. */
+  title?: string | null;
+  message?: string;
+  idempotency_key?: string;
+}
+
+/** POST /drops/:id/revisions: a new revision, refused with conflict when base_revision is stale. */
+export async function editDrop(ctx: ApiContext, a: EditArgs): Promise<Outcome> {
+  const noKey = needsKey(ctx);
+  if (noKey) return noKey;
+  const { id, idempotency_key, ...body } = a;
+  const res = await apiRequest(ctx, { method: "POST", path: `/drops/${segment(id)}/revisions`, body: defined(body), idempotencyKey: idempotency_key });
+  return res.ok ? ok(asObject(res.data)) : fail(res.error);
+}
+
+export interface HistoryArgs {
+  id: string;
+  limit?: number;
+  cursor?: string;
+}
+
+/** GET /drops/:id/revisions, newest first, under the tool's own key. */
+export async function history(ctx: ApiContext, a: HistoryArgs): Promise<Outcome> {
+  const res = await apiRequest(ctx, { method: "GET", path: `/drops/${segment(a.id)}/revisions`, query: { limit: a.limit, cursor: a.cursor } });
+  return res.ok ? ok(renameList(res.data, "revisions")) : fail(res.error);
+}
+
+export interface RestoreRevisionArgs {
+  id: string;
+  revision: number;
+  base_revision?: number;
+  message?: string;
+}
+
+/** POST /drops/:id/revisions/:revision/restore: that revision back, as a new one. */
+export async function restoreRevision(ctx: ApiContext, a: RestoreRevisionArgs): Promise<Outcome> {
+  const noKey = needsKey(ctx);
+  if (noKey) return noKey;
+  const res = await apiRequest(ctx, {
+    method: "POST",
+    path: `/drops/${segment(a.id)}/revisions/${a.revision}/restore`,
+    body: defined({ base_revision: a.base_revision, message: a.message }),
+  });
+  return res.ok ? ok(asObject(res.data)) : fail(res.error);
+}
+
 // digest: what was saved in a period, by theme
 
 export interface DigestArgs {
@@ -405,3 +464,4 @@ export async function digest(ctx: ApiContext, a: DigestArgs): Promise<Outcome> {
   const res = await apiRequest(ctx, { method: "GET", path: "/digest", query: { ...a } });
   return res.ok ? ok(asObject(res.data)) : fail(res.error);
 }
+

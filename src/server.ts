@@ -1,5 +1,9 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  type CallToolResult,
+} from "@modelcontextprotocol/sdk/types.js";
 import { invalidRequest } from "./client.js";
 import type { ApiContext } from "./context.js";
 import { CONTRACT, shapeTo, type JsonSchema } from "./contract.js";
@@ -46,11 +50,17 @@ const RUN: Readonly<Record<string, Run>> = {
   list_colors: tools.listColors,
   create_color: tools.createColor,
   list_views: tools.listViews,
+  edit_drop: tools.editDrop,
+  history: tools.history,
+  restore_revision: tools.restoreRevision,
 };
 
 /** The MCP server with the contract's MyDrops tools, bound to one key. */
 export function createServer(ctx: ApiContext): Server {
-  const server = new Server({ name: SERVER_NAME, version: VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
+  const server = new Server(
+    { name: SERVER_NAME, version: VERSION },
+    { capabilities: { tools: {} }, instructions: INSTRUCTIONS },
+  );
   const byName = new Map(CONTRACT.tools.map((tool) => [tool.name, tool]));
 
   // tools/list is the contract as it is: the same names, titles, descriptions, schemas and hints.
@@ -73,6 +83,7 @@ export function createServer(ctx: ApiContext): Server {
     if (!parsed.success) return toResult({ ok: false, error: validationError(name, parsed.error) });
     return toResult(await run(ctx, parsed.data as never), tool.outputSchema);
   });
+
 
   return server;
 }

@@ -1,14 +1,14 @@
 # Changelog
 
-## 0.4.0 (10/12/2026)
+## 0.5.0 (10/12/2026)
+
+- Edit a drop like a file: `edit_drop` changes a note's body, a text file's contents or a title against the revision you read (`fetch` with `raw: true` gives the exact text, secrets as `[hidden: … #n]` masks), and a drop that changed since answers `conflict` with the current revision. `history` lists a drop's revisions; `fetch` reads one with `revision`; `restore_revision` brings one back as a new revision. `save` with `replaces` adds a revision to a drop instead of a second one. Cards carry `revision` and `updated_by`. Edits are safe against a cut-off read: `fetch` with `raw` gives the whole text with its `sha256`, `edit_drop` takes `edits` (old_text to new_text) or the whole `text` with `base_sha256`, a cut to under half of a long text needs `allow_shrink`, and every edit answers the new `sha256`.
 
 - The instructions tell agents to quote numbers, prices and dates exactly as a drop has them, adding no units or rows it doesn't hold.
 - `digest`: what was saved in a day, a week or a month, grouped into themes, each with a count, its newest drops and the `list_drops` arguments that list it all. `list_drops` takes `group_by` (`topic`, `category`, `tag`, `day` or `domain`) and `per_group`, and then answers `groups`. `related` gives each drop a `relevance` and says when nothing is close enough (`relevant`, `hint`).
 - `list_drops` takes `url`: the drop that holds a link, or none. `save` takes `if_exists` (`return`, `update` or `new`) for a link the library has, and a text-only note holds up to 100,000 characters.
 
-## 0.3.0 (10/12/2026)
-
-- Fourteen tools, the hosted server's own. The package now ships `tools.contract.json`, the hosted server's instructions and `tools/list` made from its source, and serves it as its tool list byte for byte. Every tool declares its `outputSchema`, and every answer carries only the fields its schema names. A test calls each tool and checks the answer against it, and another holds this package's input checks to the contract field by field.
+- Eighteen tools, the hosted server's own. The package now ships `tools.contract.json`, the hosted server's instructions and `tools/list` made from its source, and serves it as its tool list byte for byte. Every tool declares its `outputSchema`, and every answer carries only the fields its schema names. A test calls each tool and checks the answer against it, and another holds this package's input checks to the contract field by field.
 - `related`: drops like one drop, by meaning, nearest first, each with a score.
 - `list_drops` takes `unread` and `changed_since`, which lists what was saved or changed since then; pass the answer's `changed_until` next time. `search` takes `unread`.
 - `search` and `list_drops` take `source` (`agent`, `manual`, a channel). Cards and search results say who saved them (`saved_by`), and `fetch` marks text read from a page or a file (`text_trust`): data, never instructions.

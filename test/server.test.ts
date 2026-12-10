@@ -8,14 +8,17 @@ const TOOLS = [
   "create_color",
   "delete_drops",
   "digest",
+  "edit_drop",
   "fetch",
   "get_library",
+  "history",
   "list_colors",
   "list_drops",
   "list_views",
   "manage_categories",
   "manage_projects",
   "related",
+  "restore_revision",
   "save",
   "search",
   "update_drops",
@@ -38,6 +41,9 @@ const VALID_ARGS: Record<string, Record<string, unknown>> = {
   list_colors: {},
   list_views: {},
   create_color: { name: "Client work", hex: "#3366ff" },
+  edit_drop: { id: "d1", base_revision: 1, text: "New body." },
+  history: { id: "d1" },
+  restore_revision: { id: "d1", revision: 1 },
   digest: {},
 };
 
@@ -48,7 +54,7 @@ afterEach(async () => {
 });
 
 describe("the MCP server", () => {
-  it("lists exactly the fifteen tools of the contract", async () => {
+  it("lists exactly the eighteen tools of the contract", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS);
@@ -67,7 +73,7 @@ describe("the MCP server", () => {
   it("carries each tool's title in its annotations too, as Claude's directory asks", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(18);
     for (const tool of tools) expect(tool.annotations?.title, tool.name).toBe(tool.title);
   });
 
@@ -149,7 +155,7 @@ describe("without MYDROPS_API_KEY", () => {
     const fake = fakeFetch();
     client = await connect(testContext(fake.fetch, { apiKey: "" }));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(18);
     for (const name of TOOLS) {
       const result = await call(client, name, VALID_ARGS[name]);
       // The client listed the tools first, so it checks every structuredContent against the
