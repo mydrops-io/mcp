@@ -137,8 +137,8 @@ describe("README", () => {
     expect(readme).not.toMatch(/grok/i);
   });
 
-  it("lists all fourteen tools", () => {
-    for (const tool of ["search", "fetch", "list_drops", "related", "list_views", "get_library", "save", "upload_file", "update_drops", "delete_drops", "manage_projects", "manage_categories", "list_colors", "create_color"]) {
+  it("lists all fifteen tools", () => {
+    for (const tool of ["search", "fetch", "list_drops", "digest", "related", "list_views", "get_library", "save", "upload_file", "update_drops", "delete_drops", "manage_projects", "manage_categories", "list_colors", "create_color"]) {
       expect(readme, tool).toMatch(new RegExp(`^\\| \`${tool}\` \\|`, "m"));
     }
   });

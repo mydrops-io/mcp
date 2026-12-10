@@ -34,6 +34,7 @@ const RUN: Readonly<Record<string, Run>> = {
   search: tools.search,
   fetch: tools.fetchDrop,
   list_drops: tools.listDrops,
+  digest: tools.digest,
   related: tools.related,
   get_library: tools.getLibrary,
   save: tools.save,

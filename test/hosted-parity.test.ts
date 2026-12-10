@@ -119,7 +119,21 @@ const CALLS: Record<string, { args: Record<string, unknown>; answer: unknown }> 
   },
   fetch: { args: { id: "d1" }, answer: { ...CARD, text: "The whole article.", next_from: null, text_trust: "untrusted_page", read_status: "full", final_url: "https://linear.app/blog/sidebar", chars_read: 18, media: [], author: null } },
   list_drops: { args: { changed_since: "2026-12-01" }, answer: { ...page([CARD]), changed_until: "2026-12-09T10:00:00.000Z" } },
-  related: { args: { id: "d1" }, answer: page([{ ...CARD, id: "d2", score: 0.82 }]) },
+  related: {
+    args: { id: "d1" },
+    answer: { ...page([{ ...CARD, id: "d2", score: 0.82, relevance: 0.71 }]), relevant: true, hint: null },
+  },
+  digest: {
+    args: { period: "week" },
+    answer: {
+      from: "2026-12-03T00:00:00.000Z",
+      to: "2026-12-10T00:00:00.000Z",
+      total: 1,
+      unread: 1,
+      themes: [{ key: "category:design", label: "Design", count: 1, drops: [CARD], list_drops: { category: "design", saved_after: "2026-12-03" } }],
+      truncated: false,
+    },
+  },
   get_library: {
     args: {},
     answer: {

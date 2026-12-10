@@ -7,6 +7,7 @@ import { SERVER_NAME, VERSION } from "../src/version.js";
 const TOOLS = [
   "create_color",
   "delete_drops",
+  "digest",
   "fetch",
   "get_library",
   "list_colors",
@@ -37,6 +38,7 @@ const VALID_ARGS: Record<string, Record<string, unknown>> = {
   list_colors: {},
   list_views: {},
   create_color: { name: "Client work", hex: "#3366ff" },
+  digest: {},
 };
 
 let client: Client | undefined;
@@ -46,7 +48,7 @@ afterEach(async () => {
 });
 
 describe("the MCP server", () => {
-  it("lists exactly the fourteen tools of the contract", async () => {
+  it("lists exactly the fifteen tools of the contract", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS);
@@ -65,7 +67,7 @@ describe("the MCP server", () => {
   it("carries each tool's title in its annotations too, as Claude's directory asks", async () => {
     client = await connect(testContext(fakeFetch().fetch));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(14);
+    expect(tools).toHaveLength(15);
     for (const tool of tools) expect(tool.annotations?.title, tool.name).toBe(tool.title);
   });
 
@@ -147,7 +149,7 @@ describe("without MYDROPS_API_KEY", () => {
     const fake = fakeFetch();
     client = await connect(testContext(fake.fetch, { apiKey: "" }));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(14);
+    expect(tools).toHaveLength(15);
     for (const name of TOOLS) {
       const result = await call(client, name, VALID_ARGS[name]);
       // The client listed the tools first, so it checks every structuredContent against the

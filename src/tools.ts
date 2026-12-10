@@ -217,6 +217,7 @@ export interface SaveItem {
   tags?: string[];
   upload_id?: string;
   idempotency_key?: string;
+  if_exists?: "return" | "update" | "new";
 }
 
 export interface SaveArgs extends SaveItem {
@@ -388,4 +389,19 @@ export async function manageCategories(ctx: ApiContext, a: CategoryArgs): Promis
   if (!res.ok) return fail(res.error);
   const body = asObject(res.data);
   return ok({ deleted: a.slug, moved_to: typeof body.moved_to === "string" ? body.moved_to : "other" });
+}
+
+// digest: what was saved in a period, by theme
+
+export interface DigestArgs {
+  period?: "day" | "week" | "month";
+  saved_after?: string;
+  saved_before?: string;
+  per_group?: number;
+}
+
+/** GET /digest: the answer is the tool's own shape, not a list. */
+export async function digest(ctx: ApiContext, a: DigestArgs): Promise<Outcome> {
+  const res = await apiRequest(ctx, { method: "GET", path: "/digest", query: { ...a } });
+  return res.ok ? ok(asObject(res.data)) : fail(res.error);
 }

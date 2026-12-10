@@ -64,6 +64,12 @@ export const fetchInput = z
 
 export const listDropsInput = z
   .object({
+    url: z
+      .string()
+      .min(1)
+      .max(2048)
+      .optional()
+      .describe("A link: answers the drop that holds it (tracking parameters ignored), or none. Ask before saving."),
     category: ref.optional().describe("A category slug from get_library."),
     project: ref.optional().describe("A project id from get_library."),
     tag: tag.optional(),
@@ -94,6 +100,17 @@ export const listDropsInput = z
       .describe("saved_desc (default), saved_asc or updated_desc."),
     limit: z.number().int().min(1).max(50).default(20).describe("1 to 50 a page (default 20)."),
     cursor: z.string().trim().min(1).max(1000).optional().describe("next_cursor from the previous page, unchanged."),
+    group_by: z.enum(["topic", "category", "tag", "day", "domain"]).optional(),
+    per_group: z.number().int().min(1).max(10).optional(),
+  })
+  .strict();
+
+export const digestInput = z
+  .object({
+    period: z.enum(["day", "week", "month"]).default("week").describe("day, week (default) or month (30 days), up to now."),
+    saved_after: dayInput.optional().describe("Or your own range: from this day (YYYY-MM-DD)."),
+    saved_before: dayInput.optional().describe("Up to this day, not including it (YYYY-MM-DD)."),
+    per_group: z.number().int().min(1).max(10).default(5).describe("Top drops shown per theme, 1 to 10 (default 5); counts stay whole."),
   })
   .strict();
 
@@ -113,7 +130,7 @@ const saveFields = {
     .string()
     .optional()
     .describe(
-      "A note or research text. Without url or upload_id: up to 4,000 characters is the note; longer (up to 1 MB) is saved as a Markdown file named after title. With url or upload_id it is the drop's note.",
+      "A note or research text. Without url or upload_id: up to 100,000 characters is the note; longer (up to 1 MB) is saved as a Markdown file titled after title. With url or upload_id it is the drop's note (up to 4,000 characters).",
     ),
   title: z.string().trim().min(1).max(500).optional().describe("The drop's title; MyDrops picks one if left out."),
   note: z.string().max(NOTE_MAX).optional().describe("A note on the drop."),
@@ -140,6 +157,12 @@ const saveFields = {
     .optional()
     .describe(
       "8 to 255 characters, such as a UUID: the same key and inputs within 24 hours answer the first save again instead of saving twice.",
+    ),
+  if_exists: z
+    .enum(["return", "update", "new"])
+    .optional()
+    .describe(
+      "For a link already saved: return (default) answers that drop and adds the project and tags; update also replaces its title and note (applied.replaced lists what was; empty until drops keep revisions); new keeps text and note as a new note holding the link.",
     ),
 };
 
@@ -263,6 +286,7 @@ export const TOOL_INPUTS: Readonly<Record<string, z.ZodObject>> = {
   search: searchInput,
   fetch: fetchInput,
   list_drops: listDropsInput,
+  digest: digestInput,
   related: relatedInput,
   get_library: getLibraryInput,
   save: saveInput,
