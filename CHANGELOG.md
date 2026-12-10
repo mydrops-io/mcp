@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2 (10/12/2026)
+
+- `search` hits carry the card's `status`: `new` while MyDrops is still reading the drop, so an agent answers from the title and the link and doesn't search again for it; `fetch` says when to look again.
+
 ## 0.6.1 (10/12/2026)
 
 - `get_profile` lists the person's `skills`, instructions first: each with its `id`, `role`, `title`, `description` and `owner_reviewed`, listed even when the profile is off. Fetch one by id for its whole text.

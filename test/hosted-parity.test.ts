@@ -132,6 +132,7 @@ const CALLS: Record<string, { args: Record<string, unknown>; answer: unknown }> 
           where: "title",
           unread: true,
           by_me: false,
+          status: "ready",
         },
       ],
       mode: "keyword",

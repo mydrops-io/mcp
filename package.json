@@ -1,6 +1,6 @@
 {
   "name": "mydrops-mcp",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "MCP server for MyDrops: search, read and save the links, posts and files you keep in MyDrops from any MCP client.",
   "type": "module",
   "main": "dist/index.js",
