@@ -87,6 +87,12 @@ describe("search", () => {
     expect(textJson(result)).toEqual(body);
   });
 
+  it("sends every filter the contract gives search, favorite, pinned and by_me included", async () => {
+    const { result, calls } = await run("search", { query: "pricing", favorite: true, pinned: false, by_me: true, unread: true, source: ["agent", "kakao"], color: "red" }, { body: { results: [], mode: "keyword" } });
+    expect(result.isError).toBeFalsy();
+    expect(calls[0]!.query).toEqual({ q: "pricing", favorite: "true", pinned: "false", by_me: "true", unread: "true", source: "agent,kakao", color: "red", limit: "10" });
+  });
+
   it("takes a full ISO 8601 time as well as a date, as the hosted server does", async () => {
     const { calls } = await run(
       "search",
@@ -551,7 +557,7 @@ describe("colors", () => {
     expect(one.calls[0]!.query).toEqual({ q: "pricing", color: "red", limit: "10" });
     await client_close();
     const many = await run("list_drops", { color: ["red", "Client work"] }, { body: { data: [], has_more: false, next_cursor: null } });
-    expect(many.calls[0]!.query).toEqual({ color: "red,Client work", limit: "20", sort: "saved_desc" });
+    expect(many.calls[0]!.query).toEqual({ color: "red,Client work", limit: "20" });
   });
 
   it("update_drops sends color, and null takes it off", async () => {
@@ -582,6 +588,6 @@ describe("list_views", () => {
   it("is named in the instructions, with its list_drops arguments", async () => {
     const fake = fakeFetch();
     client = await connect(testContext(fake.fetch));
-    expect(client.getInstructions() ?? "").toMatch(/list_views gives the person.s saved views, each with its list_drops arguments/);
+    expect(client.getInstructions() ?? "").toMatch(/list_views gives the saved views as list_drops arguments/);
   });
 });

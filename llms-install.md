@@ -22,13 +22,13 @@ through OAuth when the client first connects; nothing is installed.
 ```
 
 If the client asks the user to authenticate, tell them to choose their MyDrops workspace on the
-sign-in screen. They can disconnect the agent at any time in MyDrops > Settings > Agents.
+sign-in screen. They can disconnect the agent at any time in MyDrops > Settings > AI apps.
 
 ## Option 2: this package, run locally with an API key
 
 Requirements: Node.js 20 or later.
 
-1. Ask the user to make an API key in MyDrops > Settings > Agents (https://mydrops.io/app?settings=agents).
+1. Ask the user to make an API key in MyDrops > Settings > AI apps (https://mydrops.io/app?settings=agents).
    Keys start with `mdk_`. Never invent one, and never print it back.
 2. Add the server to the client's MCP settings:
 

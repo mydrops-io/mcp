@@ -33,7 +33,7 @@ export type ApiResponse = { ok: true; status: number; data: unknown; requestId?:
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
 const KEY_FIX =
-  "Make a key in MyDrops > Settings > Agents and set it as MYDROPS_API_KEY in this MCP server's env config. " +
+  "Make a key in MyDrops > Settings > AI apps and set it as MYDROPS_API_KEY in this MCP server's env config. " +
   "Clients that support OAuth can connect to https://mydrops.io/mcp and sign in instead.";
 
 /** The answer for every tool when MYDROPS_API_KEY is not set. */
@@ -75,8 +75,8 @@ const CODE_FOR_STATUS: Record<number, string> = {
 const RETRYABLE = new Set(["idempotency_in_progress", "rate_limited", "internal", "network_error", "timeout"]);
 
 const DEFAULT_FIX: Record<string, string> = {
-  unauthorized: "The key is missing, revoked or expired, or its person left the workspace. Make a new key in MyDrops > Settings > Agents. Do not retry with the same key.",
-  insufficient_scope: "This key can only read. Make a read and write key in MyDrops > Settings > Agents.",
+  unauthorized: "The key is missing, revoked or expired, or its person left the workspace. Make a new key in MyDrops > Settings > AI apps. Do not retry with the same key.",
+  insufficient_scope: "This key can only read. Make a read and write key in MyDrops > Settings > AI apps.",
   account_suspended: "MyDrops suspended this account, so its keys and sign-ins stopped working. Tell the person to contact mydrops@ridio.io if they think it's a mistake. Do not retry.",
 };
 
@@ -123,7 +123,7 @@ export function errorFromResponse(status: number, body: unknown, requestId?: str
   if (envelope.fix !== undefined) {
     error.fix = envelope.fix;
   } else if (code === "rate_limited" && retryAfter !== undefined) {
-    error.fix = `Wait ${retryAfter} seconds, then retry.`;
+    error.fix = `Wait ${retryAfter} second${retryAfter === 1 ? "" : "s"}, then retry.`;
   } else if (DEFAULT_FIX[code]) {
     error.fix = DEFAULT_FIX[code];
   } else if (status === 404 && !isObject(raw)) {

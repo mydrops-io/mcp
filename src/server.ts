@@ -42,10 +42,12 @@ type Run = (ctx: ApiContext, args: never) => Promise<Outcome>;
 /** Each contract tool's call over the REST API (tools.ts). */
 const RUN: Readonly<Record<string, Run>> = {
   search: tools.search,
+  ask: tools.ask,
   fetch: tools.fetchDrop,
   list_drops: tools.listDrops,
   digest: tools.digest,
   related: tools.related,
+  get_context: tools.getContext,
   get_profile: tools.getProfile,
   get_library: tools.getLibrary,
   save: tools.save,
@@ -91,27 +93,37 @@ export function createServer(ctx: ApiContext): Server {
     return toResult(await run(ctx, parsed.data as never), tool.outputSchema);
   });
 
-  // The profile as a resource and a prompt, as the hosted server serves them (resources/list and
-  // prompts/list are the contract's). Both read GET /profile; a failure is a protocol error with
-  // the message and its fix, since resources and prompts have no isError result.
-  const profile = async () => {
-    const out = await tools.getProfile(ctx);
+  // The profile and "From your library" as resources, and the profile as a prompt, as the hosted
+  // server serves them (resources/list and prompts/list are the contract's). They read
+  // GET /profile and GET /resurface; a failure is a protocol error with the message and its fix,
+  // since resources and prompts have no isError result.
+  const read = async (run: () => Promise<Outcome>) => {
+    const out = await run();
     if (!out.ok) throw new McpError(ErrorCode.InvalidRequest, `${out.error.message}${out.error.fix ? ` Fix: ${String(out.error.fix)}` : ""}`);
-    return { brief: String(out.value.brief ?? ""), off: out.value.status === "off" };
+    return out.value;
   };
-  const brief = async () => (await profile()).brief;
+  const profile = async () => {
+    const value = await read(() => tools.getProfile(ctx));
+    return { brief: String(value.brief ?? ""), off: value.status === "off" };
+  };
+  /** Each resource's Markdown: the profile's brief, the resurface answer's markdown, byte for byte. */
+  const RESOURCE_TEXT: Readonly<Record<string, () => Promise<string>>> = {
+    "mydrops://profile": async () => (await profile()).brief,
+    "mydrops://resurface": async () => String((await read(() => tools.resurface(ctx))).markdown ?? ""),
+  };
   server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: CONTRACT.resources }) as never);
   server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
     const known = CONTRACT.resources.find((r) => r.uri === request.params.uri);
-    if (!known) throw new McpError(ErrorCode.InvalidParams, `There is no resource ${request.params.uri}. Use one of: ${CONTRACT.resources.map((r) => r.uri).join(", ")}.`);
-    return { contents: [{ uri: known.uri, mimeType: known.mimeType ?? "text/markdown", text: await brief() }] };
+    const text = known && RESOURCE_TEXT[known.uri];
+    if (!known || !text) throw new McpError(ErrorCode.InvalidParams, `There is no resource ${request.params.uri}. Use one of: ${CONTRACT.resources.map((r) => r.uri).join(", ")}.`);
+    return { contents: [{ uri: known.uri, mimeType: known.mimeType ?? "text/markdown", text: await text() }] };
   });
   server.setRequestHandler(ListPromptsRequestSchema, () => ({ prompts: CONTRACT.prompts }) as never);
   server.setRequestHandler(GetPromptRequestSchema, async (request) => {
     if (!CONTRACT.prompts.some((p) => p.name === request.params.name)) {
       throw new McpError(ErrorCode.InvalidParams, `There is no prompt ${request.params.name}. Use one of: ${CONTRACT.prompts.map((p) => p.name).join(", ")}.`);
     }
-    // Turned off in Settings, Agents: say so, and nothing else (as the hosted server does).
+    // Turned off in Settings, AI apps: say so, and nothing else (as the hosted server does).
     const got = await profile();
     const text = got.off
       ? "I turned my MyDrops profile off, so there's nothing to load."

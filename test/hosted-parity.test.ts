@@ -90,6 +90,7 @@ const CARD = {
   updated_by: "agent:Claude Code",
   role: null,
   by_me: false,
+  batch_id: null,
 };
 const PROFILE_SAMPLE = {
   person: { id: "u1", name: "Oscar" },
@@ -132,17 +133,47 @@ const CALLS: Record<string, { args: Record<string, unknown>; answer: unknown }> 
           where: "title",
           unread: true,
           by_me: false,
+          batch_id: "b1",
+          thumbnail_url: "https://mydrops.io/api/mydrops/media/k1?e=1&s=x",
+          read_status: "full",
+          content_updated_at: CARD.saved_at,
           status: "ready",
         },
       ],
       mode: "keyword",
     },
   },
+  ask: {
+    args: { question: "How did Linear rebuild its sidebar?" },
+    answer: {
+      question: "How did Linear rebuild its sidebar?",
+      passages: [{ id: "d1", title: "Linear's sidebar", url: CARD.app_url, source_url: CARD.url, thumbnail_url: null, status: "ready", score: 0.81, matched: ["sidebar"], where: "Summary", text: "How Linear rebuilt its sidebar.", text_trust: "untrusted_page" }],
+      relevant: true,
+      missed: [],
+      hint: null,
+      mode: "hybrid",
+      truncated: false,
+    },
+  },
+  get_context: {
+    args: { task: "redesign the sidebar" },
+    answer: {
+      task: "redesign the sidebar",
+      profile: { status: "confirmed", brief: "# Oscar\n\nWorking on the redesign." },
+      skills: [{ id: "i1", role: "instruction", title: "How I like answers", description: "Short, with sources.", owner_reviewed: true, url: "https://mydrops.io/app/d/i1" }],
+      drops: [{ id: "d1", title: "Linear's sidebar", url: CARD.app_url, source_url: CARD.url, kind: "link", saved_at: CARD.saved_at, snippet: "the sidebar", summary: CARD.summary, status: "ready", thumbnail_url: null, by_me: false, favorite: true, pinned: false, score: 0.7, why: ["favorite", "match"] }],
+      relevant: true,
+      missed: [],
+      hint: null,
+      truncated: false,
+      left_out: 0,
+    },
+  },
   fetch: { args: { id: "d1" }, answer: { ...CARD, text: "The whole article.", next_from: null, text_trust: "untrusted_page", role: null, read_status: "full", final_url: "https://linear.app/blog/sidebar", chars_read: 18, media: [], author: null } },
   list_drops: { args: { changed_since: "2026-12-01" }, answer: { ...page([CARD]), changed_until: "2026-12-09T10:00:00.000Z" } },
   related: {
     args: { id: "d1" },
-    answer: { ...page([{ ...CARD, id: "d2", score: 0.82, relevance: 0.71 }]), relevant: true, hint: null },
+    answer: { ...page([{ ...CARD, id: "d2", score: 0.82, relevance: 0.71 }]), relevant: true, hint: null, saved_with: [{ ...CARD, id: "d3", batch_id: "b1" }] },
   },
   digest: {
     args: { period: "week" },
@@ -309,6 +340,16 @@ describe("the profile resource and prompt", () => {
     expect(read.contents).toEqual([{ uri: "mydrops://profile", mimeType: "text/markdown", text: PROFILE.brief }]);
   });
 
+  it("reads mydrops://resurface as GET /resurface's markdown, byte for byte", async () => {
+    const markdown = "# From your library, 2026-12-11\n\n- [Linear's sidebar](https://mydrops.io/app/d/d1): Saved 3 weeks ago, never opened";
+    const fake = fakeFetch({ status: 200, body: { date: "2026-12-11", cards: [{ ...CARD, reason: "unopened", why: "Saved 3 weeks ago, never opened" }], markdown } });
+    const client = await connect(testContext(fake.fetch));
+    const read = await client.readResource({ uri: "mydrops://resurface" });
+    await client.close();
+    expect(fake.calls.map((c) => c.path)).toEqual(["/resurface"]);
+    expect(read.contents).toEqual([{ uri: "mydrops://resurface", mimeType: "text/markdown", text: markdown }]);
+  });
+
   it("gets load_my_context as one user message holding the brief", async () => {
     const client = await connect(testContext(fakeFetch({ status: 200, body: PROFILE }).fetch));
     const got = await client.getPrompt({ name: "load_my_context" });
@@ -327,4 +368,36 @@ describe("the profile resource and prompt", () => {
       { role: "user", content: { type: "text", text: "I turned my MyDrops profile off, so there's nothing to load." } },
     ]);
   });
+});
+
+describe("every input of a read tool reaches MyDrops", () => {
+  type Prop = { type?: string; enum?: unknown[]; minimum?: number; maximum?: number; anyOf?: Prop[]; format?: string };
+  /** A valid value for one input, distinct enough to find in the request. */
+  const sample = (name: string, p: Prop): unknown => {
+    if (p.enum) return p.enum.at(-1);
+    if (p.anyOf) return sample(name, p.anyOf.find((o) => o.type === "string") ?? p.anyOf[0]!);
+    if (p.type === "boolean") return true;
+    if (p.type === "integer" || p.type === "number") return Math.min(p.maximum ?? 1_000_000, (p.minimum ?? 0) + 3);
+    if (p.format === "date") return "2026-11-07";
+    if (p.format === "date-time") return "2026-11-07T09:00:00Z";
+    return `v-${name}`;
+  };
+  const readTools = contract.tools.filter((t) => (t.annotations as { readOnlyHint?: boolean } | undefined)?.readOnlyHint);
+  for (const tool of readTools) {
+    const schema = tool.inputSchema as { properties?: Record<string, Prop>; required?: string[] };
+    const props = Object.entries(schema.properties ?? {});
+    const base = Object.fromEntries(props.filter(([k]) => schema.required?.includes(k)).map(([k, p]) => [k, sample(k, p)]));
+    for (const [name, prop] of props) {
+      it(`${tool.name}: ${name}`, async () => {
+        const args = { ...base, [name]: sample(name, prop) };
+        const fake = fakeFetch({ status: 200, body: {} });
+        const client = await connect(testContext(fake.fetch));
+        await client.callTool({ name: tool.name, arguments: args });
+        await client.close();
+        const value = String(args[name]);
+        const sent = fake.calls.some((c) => c.url.searchParams.has(name) || [...c.url.searchParams.values()].includes(value) || c.path.split("/").includes(value) || JSON.stringify(c.body ?? null).includes(`"${name}"`));
+        expect(sent, `${tool.name} dropped ${name}=${value}: ${fake.calls.map((c) => c.url.toString()).join(" ")}`).toBe(true);
+      });
+    }
+  }
 });

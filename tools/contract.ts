@@ -34,7 +34,7 @@ if (values.from) {
 } else if (values.check) {
   const key = process.env.MYDROPS_API_KEY ?? "";
   if (!key) {
-    console.error("Set MYDROPS_API_KEY to a MyDrops API key (Settings › Agents › API keys) and run it again.");
+    console.error("Set MYDROPS_API_KEY to a MyDrops API key (Settings › AI apps › API keys) and run it again.");
     process.exit(1);
   }
   const want = (JSON.parse(readFileSync(file, "utf8")) as { tools: { name: string }[] }).tools;

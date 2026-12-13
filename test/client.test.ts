@@ -28,7 +28,7 @@ describe("apiRequest", () => {
     expect(fake.calls).toHaveLength(0);
     expect(res).toMatchObject({ ok: false, error: { ok: false, code: "unauthorized", retryable: false } });
     if (res.ok) throw new Error("expected a failure");
-    expect(res.error.fix).toMatch(/Settings > Agents/);
+    expect(res.error.fix).toMatch(/Settings > AI apps/);
     expect(res.error.fix).toMatch(/MYDROPS_API_KEY/);
   });
 
@@ -99,10 +99,10 @@ describe("error mapping", () => {
     });
   });
 
-  it("maps a 401 to unauthorized, not retryable, with a fix pointing at Settings > Agents", async () => {
+  it("maps a 401 to unauthorized, not retryable, with a fix pointing at Settings > AI apps", async () => {
     const error = await failWith(401, { error: { code: "unauthorized", message: "The key was revoked.", retryable: false } });
     expect(error).toMatchObject({ ok: false, code: "unauthorized", message: "The key was revoked.", retryable: false });
-    expect(error.fix).toMatch(/Settings > Agents/);
+    expect(error.fix).toMatch(/Settings > AI apps/);
   });
 
   it("keeps the server's own fix when it sends one", async () => {
@@ -114,6 +114,11 @@ describe("error mapping", () => {
     const error = await failWith(429, { error: { code: "rate_limited", message: "Too many requests." } }, { "Retry-After": "30" });
     expect(error).toMatchObject({ ok: false, code: "rate_limited", retryable: true });
     expect(error.fix).toMatch(/30 seconds/);
+  });
+
+  it("says one second in the singular", async () => {
+    const error = await failWith(429, { error: { code: "rate_limited", message: "Too many requests." } }, { "Retry-After": "1" });
+    expect(error.fix).toBe("Wait 1 second, then retry.");
   });
 
   it("keeps a 429 key_limit_reached not retryable", async () => {

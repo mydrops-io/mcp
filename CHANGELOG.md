@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 (13/12/2026)
+
+- `get_context`: everything to start a task in one call: the profile brief, the person's skills and instructions, and the drops that answer the task, with why each is there (`by_me`, `favorite`, `pinned`, `match`).
+- `ask`: the passages that answer a question, best first, each with its drop's link, `where` and `text_trust`; the agent writes the answer. Takes `search`'s filters, `where: "visual"` and a size budget; a passage carries `thumbnail_url`.
+- The resource `mydrops://resurface`: "From your library", the old saves worth bringing back today, as Markdown.
+- `search` takes `read_status` and `where: "visual"` (only what pictures show, described in words). Hits, cards and `fetch` carry `thumbnail_url`, a signed link that expires within hours.
+- `batch_id` on cards, hits and `fetch` (with `batch_size`): drops saved together share one. `list_drops` takes `batch_id` (oldest first) and `read_status`; `related` adds `saved_with`. `changed_since` now counts content changes only, not MyDrops reading a page again.
+- `save` answers `connected`: the drops the link's read brought in ([] for a new save by an agent; a link the library had lists its own).
+- `fetch` takes `mark_read`: reading a drop for the person leaves it unread unless you pass `mark_read: true`. `update_drops` takes `unread` to mark drops read or unread. Cards and search hits carry `read_status` and `content_updated_at`.
+- `search` and `ask`: `kind: "note"` takes in text files (Markdown, txt).
+- The instructions start a task with `get_context`.
+- `search` now applies `favorite`, `pinned` and `by_me`; 0.6.2 ignored them. A test now checks that every input of every read tool reaches MyDrops.
+- MyDrops' Settings page for keys and connected apps is called AI apps now (it was Agents); every message and the README name it so.
+- A rate limit of one second says "Wait 1 second".
+
 ## 0.6.2 (10/12/2026)
 
 - `search` hits carry the card's `status`: `new` while MyDrops is still reading the drop, so an agent answers from the title and the link and doesn't search again for it; `fetch` says when to look again.

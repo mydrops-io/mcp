@@ -14,6 +14,8 @@ const dayInput = z.union([z.iso.date(), z.iso.datetime({ offset: true })], {
 });
 const day = "YYYY-MM-DD (UTC), or a full ISO 8601 time";
 const kind = z.enum(["link", "image", "file", "note"]);
+/** search's and ask's kind filter: note takes in text files, as the hosted server counts them. */
+const kindText = "link, note, image or file. note takes in text files (Markdown, txt): the person's own writing.";
 const ref = z.string().trim().min(1).max(100);
 const tag = z.string().trim().min(1).max(100);
 const colorName = z.string().trim().min(1).max(64);
@@ -33,6 +35,11 @@ const unreadFilter = z
   .boolean()
   .optional()
   .describe("true: only drops the person hasn't opened yet (get_library's totals.unread); false: only ones they have.");
+
+const readStatusFilter = z
+  .enum(["pending", "full", "partial", "paywalled", "redirected", "parked", "failed"])
+  .optional()
+  .describe("Only drops MyDrops read this way: pending (still reading), full, partial, paywalled, redirected, parked or failed (fetch's read_status).");
 
 const favoriteFilter = z
   .boolean()
@@ -55,7 +62,7 @@ export const searchInput = z
     category: ref.optional().describe("A category slug from get_library."),
     project: ref.optional().describe("A project id from get_library."),
     tag: tag.optional().describe("Only drops with this tag."),
-    kind: kind.optional().describe("link, note, image or file."),
+    kind: kind.optional().describe(kindText),
     source: sourceFilter.optional().describe(sourceFilterText),
     color: colorFilter.optional().describe(colorFilterText),
     saved_after: dayInput.optional().describe(`Saved on or after: ${day}.`),
@@ -64,7 +71,38 @@ export const searchInput = z
     favorite: favoriteFilter,
     pinned: pinnedFilter,
     by_me: byMeFilter,
+    read_status: readStatusFilter,
+    where: z
+      .enum(["any", "visual"])
+      .optional()
+      .describe(
+        'any (default): everywhere. visual: only what pictures show (a link\'s preview picture, a saved image or screenshot), described in words: "a whiteboard with a sign-up flow". A hit found there says where: "picture".',
+      ),
     limit: z.number().int().min(1).max(25).default(10).describe("1 to 25 results (default 10)."),
+  })
+  .strict();
+
+export const askInput = z
+  .object({
+    question: z.string().min(1).max(500).describe("The question, in the person's words (1 to 500 characters)."),
+    limit: z.number().int().min(1).max(20).default(8).describe("1 to 20 passages (default 8), best first."),
+    max_chars: z
+      .number()
+      .int()
+      .min(1000)
+      .max(40000)
+      .default(12000)
+      .describe("The size budget for all passage text together: 1,000 to 40,000 characters (default 12,000)."),
+    category: ref.optional().describe("A category slug from get_library."),
+    project: ref.optional().describe("A project id from get_library."),
+    tag: tag.optional().describe("Only drops with this tag."),
+    kind: kind.optional().describe(kindText),
+    saved_after: dayInput.optional().describe(`Saved on or after: ${day}.`),
+    saved_before: dayInput.optional().describe(`Saved before: ${day}.`),
+    favorite: favoriteFilter,
+    pinned: pinnedFilter,
+    by_me: byMeFilter,
+    where: z.enum(["any", "visual"]).optional().describe("any (default): everywhere. visual: only what pictures show, as search has it."),
   })
   .strict();
 
@@ -84,6 +122,7 @@ export const fetchInput = z
       .describe(
         "true: the exact text to edit (a note's body or a text file's contents), whole in one answer (up to 1 MB; next_from is null), secrets as [hidden: … #n] masks, with metadata.sha256 and metadata.chars. Fetch with raw before edit_drop.",
       ),
+    mark_read: z.boolean().optional().describe("true marks the drop read for the person. Left out, reading it for them leaves it unread."),
   })
   .strict();
 
@@ -112,10 +151,17 @@ export const listDropsInput = z
     favorite: favoriteFilter,
     pinned: pinnedFilter,
     by_me: byMeFilter,
+    batch_id: z
+      .string()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("A card's batch_id: only the drops saved together with it (one save of several items, or one message, share or email), oldest first."),
     role: z
       .enum(["skill", "instruction", "any"])
       .optional()
       .describe("skill, instruction or any: the person's own guidance for AI apps (follow it; see owner_reviewed on fetch)."),
+    read_status: readStatusFilter,
     color: colorFilter.optional().describe(colorFilterText),
     saved_after: dayInput.optional().describe(`Saved on or after: ${day}.`),
     saved_before: dayInput.optional().describe(`Saved before: ${day}.`),
@@ -123,12 +169,12 @@ export const listDropsInput = z
     changed_since: dayInput
       .optional()
       .describe(
-        `Only drops saved or changed (content, title, note, filing) after this time: ${day}. Pass the last answer's changed_until to get what is new since then.`,
+        `Only drops whose content changed after this time (saved, first read, or changed by a person or an agent: content_updated_at; MyDrops reading a drop again doesn't count): ${day}. Pass the last answer's changed_until to get what is new since then.`,
       ),
     sort: z
       .enum(["saved_desc", "saved_asc", "updated_desc"])
-      .default("saved_desc")
-      .describe("saved_desc (default), saved_asc or updated_desc."),
+      .optional()
+      .describe("saved_desc (default), saved_asc or updated_desc. With batch_id the default is saved_asc: the order they came in."),
     limit: z.number().int().min(1).max(50).default(20).describe("1 to 50 a page (default 20)."),
     cursor: z.string().trim().min(1).max(1000).optional().describe("next_cursor from the previous page, unchanged."),
     group_by: z.enum(["topic", "category", "tag", "day", "domain"]).optional(),
@@ -149,6 +195,13 @@ export const relatedInput = z
   .object({
     id: ref.describe("The drop's id, from search or a list."),
     limit: z.number().int().min(1).max(20).default(8).describe("1 to 20 drops (default 8)."),
+  })
+  .strict();
+
+export const getContextInput = z
+  .object({
+    task: z.string().min(1).max(500).describe("What the person wants done, in their words: 'draft the Q1 pricing page'. 1 to 500 characters."),
+    limit: z.number().int().min(1).max(20).optional().describe("How many drops, 1 to 20 (default 8)."),
   })
   .strict();
 
@@ -257,6 +310,7 @@ export const updateDropsInput = z
     remove_from_project: ref.optional().describe("A project id to take them out of."),
     favorite: z.boolean().optional(),
     pinned: z.boolean().optional(),
+    unread: z.boolean().optional().describe("false marks the drops read for the person; true makes them unread again."),
     color: colorName
       .nullable()
       .optional()
@@ -397,10 +451,12 @@ export function withoutRetiredInputs(tool: string, raw: unknown): unknown {
 /** Each tool's input, in the contract's order: what tools/call checks a call with. */
 export const TOOL_INPUTS: Readonly<Record<string, z.ZodObject>> = {
   search: searchInput,
+  ask: askInput,
   fetch: fetchInput,
   list_drops: listDropsInput,
   digest: digestInput,
   related: relatedInput,
+  get_context: getContextInput,
   get_profile: getProfileInput,
   get_library: getLibraryInput,
   save: saveInput,

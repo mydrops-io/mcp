@@ -8,7 +8,7 @@
     "source": "github"
   },
   "websiteUrl": "https://mydrops.io",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "remotes": [
     {
       "type": "streamable-http",
@@ -27,14 +27,14 @@
     {
       "registryType": "npm",
       "identifier": "mydrops-mcp",
-      "version": "0.6.2",
+      "version": "0.7.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "MYDROPS_API_KEY",
-          "description": "Your MyDrops API key (starts with mdk_). Make one in MyDrops > Settings > Agents.",
+          "description": "Your MyDrops API key (starts with mdk_). Make one in MyDrops > Settings > AI apps.",
           "isRequired": true,
           "isSecret": true,
           "format": "string"

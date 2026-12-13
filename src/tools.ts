@@ -91,6 +91,11 @@ export interface SearchArgs {
   saved_after?: string;
   saved_before?: string;
   unread?: boolean;
+  favorite?: boolean;
+  pinned?: boolean;
+  by_me?: boolean;
+  read_status?: string;
+  where?: "any" | "visual";
   limit?: number;
 }
 
@@ -109,6 +114,11 @@ export async function search(ctx: ApiContext, a: SearchArgs): Promise<Outcome> {
       saved_after: a.saved_after,
       saved_before: a.saved_before,
       unread: a.unread,
+      favorite: a.favorite,
+      pinned: a.pinned,
+      by_me: a.by_me,
+      read_status: a.read_status,
+      where: a.where,
       limit: a.limit,
     },
   });
@@ -118,6 +128,31 @@ export async function search(ctx: ApiContext, a: SearchArgs): Promise<Outcome> {
   return ok({ ...body, results });
 }
 
+// ask: the passages that answer a question
+
+export interface AskArgs {
+  question: string;
+  limit?: number;
+  max_chars?: number;
+  category?: string;
+  project?: string;
+  tag?: string;
+  kind?: string;
+  saved_after?: string;
+  saved_before?: string;
+  favorite?: boolean;
+  pinned?: boolean;
+  by_me?: boolean;
+  where?: "any" | "visual";
+}
+
+/** GET /ask?q=: the answer is the tool's own shape. */
+export async function ask(ctx: ApiContext, a: AskArgs): Promise<Outcome> {
+  const { question, ...rest } = a;
+  const res = await apiRequest(ctx, { method: "GET", path: "/ask", query: { q: question, ...rest } });
+  return res.ok ? ok(asObject(res.data)) : fail(res.error);
+}
+
 // fetch
 
 export interface FetchArgs {
@@ -125,13 +160,14 @@ export interface FetchArgs {
   from?: number;
   revision?: number;
   raw?: boolean;
+  mark_read?: boolean;
 }
 
 /** Card fields that are not metadata: they are the result's own fields, or renamed. */
 const NOT_METADATA = new Set(["id", "title", "text", "url", "app_url", "next_from"]);
 
 export async function fetchDrop(ctx: ApiContext, a: FetchArgs): Promise<Outcome> {
-  const res = await apiRequest(ctx, { method: "GET", path: `/drops/${segment(a.id)}`, query: { from: a.from, revision: a.revision, raw: a.raw } });
+  const res = await apiRequest(ctx, { method: "GET", path: `/drops/${segment(a.id)}`, query: { from: a.from, revision: a.revision, raw: a.raw, mark_read: a.mark_read } });
   if (!res.ok) return fail(res.error);
   const drop = asObject(res.data);
   // Already in the tool's shape: hand it back.
@@ -304,7 +340,7 @@ export async function updateDrops(ctx: ApiContext, a: UpdateArgs): Promise<Outco
     return fail(
       invalidRequest(
         "Nothing to change.",
-        "Pass at least one of title, note, categories, add_tags, remove_tags, add_to_project, remove_from_project, favorite, pinned or color.",
+        "Pass at least one of title, note, categories, add_tags, remove_tags, add_to_project, remove_from_project, favorite, pinned, unread or color.",
       ),
     );
   }
@@ -462,6 +498,25 @@ export interface DigestArgs {
 /** GET /digest: the answer is the tool's own shape, not a list. */
 export async function digest(ctx: ApiContext, a: DigestArgs): Promise<Outcome> {
   const res = await apiRequest(ctx, { method: "GET", path: "/digest", query: { ...a } });
+  return res.ok ? ok(asObject(res.data)) : fail(res.error);
+}
+
+// get_context: everything to start a task, in one call
+
+export interface ContextArgs {
+  task: string;
+  limit?: number;
+}
+
+/** GET /context: the profile brief, the skills and the drops for a task. */
+export async function getContext(ctx: ApiContext, a: ContextArgs): Promise<Outcome> {
+  const res = await apiRequest(ctx, { method: "GET", path: "/context", query: { task: a.task, limit: a.limit } });
+  return res.ok ? ok(asObject(res.data)) : fail(res.error);
+}
+
+/** GET /resurface: "From your library" for today; markdown is what the resource serves. */
+export async function resurface(ctx: ApiContext): Promise<Outcome> {
+  const res = await apiRequest(ctx, { method: "GET", path: "/resurface" });
   return res.ok ? ok(asObject(res.data)) : fail(res.error);
 }
 
