@@ -85,7 +85,7 @@ export function createServer(ctx: ApiContext): Server {
     if (!tool || !run || !input) {
       return toResult({
         ok: false,
-        error: invalidRequest(`There is no tool named ${name}.`, `Use one of: ${[...byName.keys()].join(", ")}. Start with get_library.`),
+        error: invalidRequest(`There is no tool named ${name}.`, `Use one of: ${[...byName.keys()].join(", ")}. Start with get_context for a new task. Use get_library for categories, projects and tags.`),
       });
     }
     const parsed = input.safeParse(withoutRetiredInputs(name, request.params.arguments ?? {}), { reportInput: true });

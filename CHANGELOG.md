@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The tool contract now carries source locations, read status and capture quality on matching passages. A `shared_topic` result is a possible connection. Check it with `fetch` before using it in an answer.
+- The server points agents to `get_context` for a new task and `get_library` to find categories, projects and tags. The guide explains how to check a missing detail or a page that failed to load.
+
 ## 0.7.0 (13/12/2026)
 
 - `get_context`: everything to start a task in one call: the profile brief, the person's skills and instructions, and the drops that answer the task, with why each is there (`by_me`, `favorite`, `pinned`, `match`).

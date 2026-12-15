@@ -227,7 +227,9 @@ describe("an input that does not fit the schema", () => {
     const result = await call(client, "delete_everything", {});
     expect(result.isError).toBe(true);
     expect(textJson(result)).toMatchObject({ ok: false, code: "invalid_request", retryable: false });
-    expect((textJson(result) as { fix: string }).fix).toMatch(/get_library/);
+    const fix = (textJson(result) as { fix: string }).fix;
+    expect(fix).toContain("Start with get_context");
+    expect(fix).not.toContain("Start with get_library");
   });
 
   it("still publishes the precise schema to clients", async () => {

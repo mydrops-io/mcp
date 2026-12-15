@@ -273,6 +273,35 @@ describe("every tool answers inside the contract's output schema", () => {
   }
 });
 
+describe("reading quality reaches the client", () => {
+  for (const [name, key] of [["get_context", "drops"], ["ask", "passages"], ["search", "results"]] as const) {
+    it(`${name} keeps source warnings and possible connections in text and structured content`, async () => {
+      const sample = CALLS[name]!;
+      const base = sample.answer as Record<string, object[]>;
+      const match = base[key]![0]!;
+      const hint = "MyDrops could not read one source. Verify possible connections.";
+      const answer = {
+        ...base,
+        [key]: [
+          { ...match, status: "ready", where: "title", read_status: "failed", capture_quality: "none" },
+          { ...match, id: "d2", where: "page 2", read_status: "partial", capture_quality: "thin", supporting: "shared_topic" },
+        ],
+        hint,
+      };
+      const client = await connect(testContext(fakeFetch({ status: 200, body: answer }).fetch));
+      try {
+        await client.listTools();
+        const result = await call(client, name, sample.args);
+        expect(result.isError ?? false).toBe(false);
+        expect(result.structuredContent).toEqual(answer);
+        expect(result.content).toEqual([{ type: "text", text: JSON.stringify(answer) }]);
+      } finally {
+        await client.close();
+      }
+    });
+  }
+});
+
 describe("delete_drops with restore", () => {
   it("passes on merged and duplicate_of when a restored drop met another copy of itself", async () => {
     const answer = { restored: [{ ...CARD, id: "d9" }, CARD], merged: [{ from: "d3", into: "d9" }], duplicate_of: { d1: "d7" } };

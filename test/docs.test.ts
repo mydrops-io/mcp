@@ -125,8 +125,9 @@ describe("README", () => {
     expect(readme).toContain("## What you can ask");
     expect(readme).not.toMatch(/docs\/images\//);
     expect(readme).toContain("MyDrops keeps the links, posts and files you save from Slack, Telegram, Discord, KakaoTalk, email and your phone, and finds them when you ask.");
-    // A live check saved and read a drop through ChatGPT on a Free plan.
-    expect(readme).toContain("it works on the Free plan, saves included");
+    // One account's successful test does not establish availability on every plan.
+    expect(readme).toContain("one ChatGPT Free account");
+    expect(readme).not.toContain("it works on the Free plan, saves included");
     expect(readme).not.toContain("can only read");
     expect(readme).toContain("filed into a category and the project you name");
     expect(readme).not.toMatch(/the right category and project|any AI agent|licence/i);
@@ -141,6 +142,12 @@ describe("README", () => {
     for (const tool of ["search", "ask", "get_context", "fetch", "list_drops", "digest", "related", "list_views", "get_profile", "get_library", "save", "upload_file", "update_drops", "delete_drops", "manage_projects", "manage_categories", "list_colors", "create_color", "edit_drop", "history", "restore_revision"]) {
       expect(readme, tool).toMatch(new RegExp(`^\\| \`${tool}\` \\|`, "m"));
     }
+  });
+
+  it("guides an agent through source checks and a single follow-up", () => {
+    for (const field of ["read_status", "capture_quality", "shared_topic", "where"]) expect(readme).toContain("`" + field + "`");
+    expect(readme).toMatch(/retry once|try once more/i);
+    expect(readme).not.toContain("MyDrops runs no model");
   });
 
   it("never shows a key that looks real", () => {
